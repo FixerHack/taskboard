@@ -79,7 +79,13 @@ export function generateDemo(opts: DemoOptions = {}): AnyEvent[] {
       'team.member.add',
       lead,
       'team',
-      { userId: id, name, role: 'member', capacityHoursPerWeek: caps[i]!, color: MEMBER_COLORS[i + 1]! },
+      {
+        userId: id,
+        name,
+        role: i === 0 ? 'lead' : 'member',
+        capacityHoursPerWeek: caps[i]!,
+        color: MEMBER_COLORS[i + 1]!,
+      },
       start + 1 + i,
     ),
   );

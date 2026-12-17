@@ -4,12 +4,9 @@ import type { AnyEvent, TaskPatch } from './events';
 import { firstStatusOf, statusCategory } from './defaults';
 import type { Member, Role, State, Task } from './types';
 
+/** Події, доступні менеджерам (Lead і Admin). Події з ролями перевіряються окремо. */
 const LEAD_ONLY = new Set([
   'team.update',
-  'team.member.add',
-  'team.member.update',
-  'team.member.remove',
-  'team.transferLead',
   'project.create',
   'project.update',
   'task.approve',
@@ -35,8 +32,62 @@ export function roleOf(state: State, userId: string): Role | null {
   return memberOf(state, userId)?.role ?? null;
 }
 
+/** Менеджер = Lead або Admin: роздає задачі, затверджує пропозиції, налаштовує процес. */
+export function isManagerRole(role: Role | null | undefined): boolean {
+  return role === 'lead' || role === 'admin';
+}
+
+/** Чи має користувач права Lead (Admin їх теж має). */
 export function isLead(state: State, userId: string): boolean {
-  return !!state.team && state.team.leadId === userId;
+  return isManagerRole(roleOf(state, userId));
+}
+
+export function isAdmin(state: State, userId: string): boolean {
+  return roleOf(state, userId) === 'admin';
+}
+
+/** Активні менеджери (Lead і Admin), відсортовані для детермінованих сповіщень. */
+export function managerIds(state: State): string[] {
+  return Object.values(state.team?.members ?? {})
+    .filter((m) => m.active && isManagerRole(m.role))
+    .map((m) => m.userId)
+    .sort();
+}
+
+/** Ролі, які видає/змінює лише Admin. */
+const PRIVILEGED: ReadonlySet<Role> = new Set(['admin', 'lead']);
+
+/** Перевірка подій керування командою. Інваріанти (≤2 Lead, ≥1 Admin) — у reducer. */
+function authorizeTeam(state: State, e: AnyEvent, role: Role): string | null {
+  const admin = role === 'admin';
+  const manager = isManagerRole(role);
+  switch (e.type) {
+    case 'team.member.add':
+      if (!manager) return 'lead only';
+      return !admin && PRIVILEGED.has(e.payload.role) ? 'only admin can grant lead or admin' : null;
+    case 'team.member.update': {
+      if (!manager) return 'lead only';
+      if (admin) return null;
+      const target = state.team!.members[e.payload.userId];
+      if (!target) return null; // reducer поверне «member not found»
+      const self = target.userId === e.actor;
+      if (e.payload.role !== undefined && e.payload.role !== target.role) {
+        if (PRIVILEGED.has(e.payload.role) || PRIVILEGED.has(target.role))
+          return 'only admin can change lead or admin roles';
+      }
+      if (!self && PRIVILEGED.has(target.role)) return 'only admin can edit lead or admin';
+      return null;
+    }
+    case 'team.member.remove': {
+      if (!manager) return 'lead only';
+      const target = state.team!.members[e.payload.userId];
+      if (target && PRIVILEGED.has(target.role) && !admin) return 'only admin can remove lead or admin';
+      return null;
+    }
+    case 'team.transferLead':
+      return manager ? null : 'only lead or admin can transfer their role';
+  }
+  return null;
 }
 
 function canTouchTask(state: State, actor: string, t: Task): boolean {
@@ -52,7 +103,15 @@ export function authorize(state: State, e: AnyEvent): string | null {
   if (!role) return 'actor is not a team member';
   if (e.type === 'inbox.read') return null;
   if (role === 'viewer') return 'viewer is read-only';
-  const lead = role === 'lead';
+  const lead = isManagerRole(role);
+
+  if (
+    e.type === 'team.member.add' ||
+    e.type === 'team.member.update' ||
+    e.type === 'team.member.remove' ||
+    e.type === 'team.transferLead'
+  )
+    return authorizeTeam(state, e, role);
 
   if (LEAD_ONLY.has(e.type)) return lead ? null : 'lead only';
 

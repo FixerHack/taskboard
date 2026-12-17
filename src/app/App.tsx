@@ -247,7 +247,7 @@ function Sidebar({ route }: { route: Route }) {
   const me = useApp((s) => s.me)!;
   const projects = useApp((s) => projectList(s.data));
   const unread = useApp((s) => (s.data.notifications[me] ?? []).filter((n) => !n.read).length);
-  const lead = team.leadId === me;
+  const lead = useApp((s) => isLead(s.data, me));
   const p = route.path;
   const [, , view] = route.parts;
   return (

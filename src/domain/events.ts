@@ -33,7 +33,7 @@ export interface PayloadMap {
   'team.member.add': {
     userId: string;
     name: string;
-    role: Exclude<Role, 'lead'>;
+    role: Role;
     capacityHoursPerWeek: number;
     color: string;
   };
@@ -41,10 +41,11 @@ export interface PayloadMap {
     userId: string;
     name?: string;
     color?: string;
-    role?: Exclude<Role, 'lead'>;
+    role?: Role;
     capacityHoursPerWeek?: number;
   };
   'team.member.remove': { userId: string };
+  /** Актор передає свою роль (Lead або Admin) іншому й стає Member. */
   'team.transferLead': { userId: string };
 
   'project.create': { name: string; color: string };

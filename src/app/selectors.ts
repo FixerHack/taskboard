@@ -24,10 +24,12 @@ export function byOrder(a: Task, b: Task): number {
   return a.order < b.order ? -1 : a.order > b.order ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+const ROLE_RANK: Record<Member['role'], number> = { admin: 0, lead: 1, member: 2, viewer: 3 };
+
 export const activeMembers = memo((s: State): Member[] =>
   Object.values(s.team?.members ?? {})
     .filter((m) => m.active)
-    .sort((a, b) => (a.role === 'lead' ? -1 : b.role === 'lead' ? 1 : a.name.localeCompare(b.name))),
+    .sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role] || a.name.localeCompare(b.name)),
 );
 
 export const assignableMembers = memo((s: State): Member[] =>

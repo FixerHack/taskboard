@@ -45,6 +45,7 @@ export function Inbox() {
                     {n.actor === 'rule' ? t('inbox.rule') : (data.team!.members[n.actor]?.name ?? n.actor)}
                   </strong>{' '}
                   {t(`inbox.kind.${n.kind}`)}{' '}
+                  {n.kind === 'role' && n.text && <strong>{t(`role.${n.text}`)}</strong>}
                   {task && (
                     <a href={`#/inbox?task=${task.id}`} onClick={() => !n.read && markRead([n.id])}>
                       {task.title}

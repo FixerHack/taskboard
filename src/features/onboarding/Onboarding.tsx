@@ -235,7 +235,9 @@ function Step2() {
             <span class="muted">@{m.userId}</span>
             <span class="row__spacer" />
             <span class="muted small">
-              {m.role === 'lead' ? 'Lead' : `${m.capacityHoursPerWeek} ${t('unit.hPerWeek')}`}
+              {m.role === 'admin' || m.role === 'lead'
+                ? t(`role.${m.role}`)
+                : `${m.capacityHoursPerWeek} ${t('unit.hPerWeek')}`}
             </span>
           </li>
         ))}

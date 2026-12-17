@@ -1,6 +1,9 @@
 // Модель домену: стан, що виходить після replay журналу подій.
 
-export type Role = 'lead' | 'member' | 'viewer';
+/** admin ⊃ lead ⊃ member ⊃ viewer. Admin керує ролями; Lead — задачами. */
+export type Role = 'admin' | 'lead' | 'member' | 'viewer';
+/** Максимум одночасних Lead у команді (Admin не рахуються). */
+export const MAX_LEADS = 2;
 export type Priority = 0 | 1 | 2 | 3; // P0 — найвищий
 export type StatusCategory = 'proposed' | 'backlog' | 'todo' | 'doing' | 'review' | 'done';
 export type EstimateUnit = 'h' | 'pt';
@@ -33,7 +36,6 @@ export interface TeamSettings {
 export interface Team {
   id: string;
   name: string;
-  leadId: string;
   members: Record<string, Member>;
   settings: TeamSettings;
   createdAt: number;
@@ -152,7 +154,8 @@ export type NotificationKind =
   | 'status'
   | 'proposed'
   | 'approved'
-  | 'rule';
+  | 'rule'
+  | 'role';
 
 export interface Notification {
   id: string; // = id події + суфікс, детерміновано

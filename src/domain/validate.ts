@@ -67,6 +67,8 @@ function taskPatch(p: Obj): boolean {
   );
 }
 
+const isRole = (v: unknown): boolean => v === 'admin' || v === 'lead' || v === 'member' || v === 'viewer';
+
 const PAYLOAD_CHECKS: Record<string, (p: Obj) => boolean> = {
   'team.create': (p) =>
     str(p.name, 100) &&
@@ -75,16 +77,12 @@ const PAYLOAD_CHECKS: Record<string, (p: Obj) => boolean> = {
     (p.settings === undefined || isObj(p.settings)),
   'team.update': (p) => optStr(p.name, 100) && (p.settings === undefined || isObj(p.settings)),
   'team.member.add': (p) =>
-    userId(p.userId) &&
-    str(p.name, 100) &&
-    (p.role === 'member' || p.role === 'viewer') &&
-    num(p.capacityHoursPerWeek) &&
-    color(p.color),
+    userId(p.userId) && str(p.name, 100) && isRole(p.role) && num(p.capacityHoursPerWeek) && color(p.color),
   'team.member.update': (p) =>
     userId(p.userId) &&
     optStr(p.name, 100) &&
     optColor(p.color) &&
-    (p.role === undefined || p.role === 'member' || p.role === 'viewer') &&
+    (p.role === undefined || isRole(p.role)) &&
     optNum(p.capacityHoursPerWeek),
   'team.member.remove': (p) => userId(p.userId),
   'team.transferLead': (p) => userId(p.userId),

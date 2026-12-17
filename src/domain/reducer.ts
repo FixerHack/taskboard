@@ -4,9 +4,9 @@
 import { DEFAULT_SETTINGS, emptyState, firstStatusOf, statusCategory } from './defaults';
 import { notify, putTask, setStatus, updTask } from './mutations';
 import { compareEvents, eventKey, type AnyEvent, type BaseEvent, type TaskPatch } from './events';
-import { authorize, isLead, memberOf } from './permissions';
+import { authorize, isLead, isManagerRole, managerIds, memberOf } from './permissions';
 import { applyRules } from './rules';
-import type { State, Task } from './types';
+import { MAX_LEADS, type Member, type State, type Task } from './types';
 
 const MAX_REJECTED = 500;
 
@@ -60,6 +60,37 @@ function mentions(state: State, text: string): string[] {
   return [...ids];
 }
 
+/** Інваріанти ролей: щонайменше один Admin і не більше MAX_LEADS Lead. */
+function roleInvariant(members: Record<string, Member>): string | null {
+  let admins = 0;
+  let leads = 0;
+  for (const m of Object.values(members)) {
+    if (!m.active) continue;
+    if (m.role === 'admin') admins++;
+    else if (m.role === 'lead') leads++;
+  }
+  if (admins === 0) return 'team needs at least one admin';
+  if (leads > MAX_LEADS) return `at most ${MAX_LEADS} leads`;
+  return null;
+}
+
+function unassignAll(state: State, userId: string, ts: number): void {
+  for (const t of Object.values(state.tasks)) {
+    if (t.assigneeId === userId && !t.deleted) updTask(state, t.id, { assigneeId: null }, ts);
+  }
+}
+
+/** Сповіщення всім менеджерам (Lead і Admin), крім актора. */
+function notifyManagers(
+  state: State,
+  e: AnyEvent,
+  kind: Parameters<typeof notify>[3],
+  taskId: string,
+  text: string,
+): void {
+  for (const id of managerIds(state)) notify(state, e, id, kind, taskId, text);
+}
+
 /** Безпосереднє застосування (після authorize). Повертає причину відмови для неіснуючих сутностей. */
 function mutate(state: State, e: AnyEvent): string | null {
   switch (e.type) {
@@ -67,7 +98,6 @@ function mutate(state: State, e: AnyEvent): string | null {
       state.team = {
         id: e.entity,
         name: e.payload.name,
-        leadId: e.actor,
         createdAt: e.ts,
         settings: { ...DEFAULT_SETTINGS, ...e.payload.settings },
         members: {
@@ -75,7 +105,7 @@ function mutate(state: State, e: AnyEvent): string | null {
             userId: e.actor,
             name: e.payload.leadName,
             color: e.payload.color,
-            role: 'lead',
+            role: 'admin', // творець команди — Admin (має й усі права Lead)
             capacityHoursPerWeek: 40,
             active: true,
           },
@@ -94,10 +124,10 @@ function mutate(state: State, e: AnyEvent): string | null {
       const team = state.team!;
       const ex = team.members[e.payload.userId];
       if (ex?.active) return 'member exists';
-      state.team = {
-        ...team,
-        members: { ...team.members, [e.payload.userId]: { ...e.payload, active: true } },
-      };
+      const members = { ...team.members, [e.payload.userId]: { ...e.payload, active: true } };
+      const bad = roleInvariant(members);
+      if (bad) return bad;
+      state.team = { ...team, members };
       return null;
     }
     case 'team.member.update': {
@@ -106,36 +136,40 @@ function mutate(state: State, e: AnyEvent): string | null {
       if (!m) return 'member not found';
       const { userId: _u, ...rest } = e.payload;
       const next = { ...m, ...cleanPatch(rest as TaskPatch) } as typeof m;
-      if (m.role === 'lead') next.role = 'lead'; // роль Lead змінюється тільки через transferLead
-      state.team = { ...team, members: { ...team.members, [m.userId]: next } };
+      const members = { ...team.members, [m.userId]: next };
+      const bad = roleInvariant(members);
+      if (bad) return bad;
+      state.team = { ...team, members };
+      if (next.role === 'viewer' && m.role !== 'viewer') unassignAll(state, m.userId, e.ts);
       return null;
     }
     case 'team.member.remove': {
       const team = state.team!;
       const m = team.members[e.payload.userId];
       if (!m || !m.active) return 'member not found';
-      if (m.userId === team.leadId) return 'cannot remove lead';
-      state.team = { ...team, members: { ...team.members, [m.userId]: { ...m, active: false } } };
-      for (const t of Object.values(state.tasks)) {
-        if (t.assigneeId === m.userId && !t.deleted) updTask(state, t.id, { assigneeId: null }, e.ts);
-      }
+      const members = { ...team.members, [m.userId]: { ...m, active: false } };
+      const bad = roleInvariant(members);
+      if (bad) return bad;
+      state.team = { ...team, members };
+      unassignAll(state, m.userId, e.ts);
       return null;
     }
     case 'team.transferLead': {
       const team = state.team!;
-      const m = team.members[e.payload.userId];
-      if (!m || !m.active) return 'member not found';
-      if (m.userId === team.leadId) return 'already lead';
-      const old = team.members[team.leadId]!;
-      state.team = {
-        ...team,
-        leadId: m.userId,
-        members: {
-          ...team.members,
-          [old.userId]: { ...old, role: 'member' },
-          [m.userId]: { ...m, role: 'lead' },
-        },
+      const from = team.members[e.actor]!;
+      const to = team.members[e.payload.userId];
+      if (!to || !to.active) return 'member not found';
+      if (to.userId === from.userId) return 'cannot transfer to yourself';
+      if (isManagerRole(to.role)) return 'target already has lead or admin role';
+      const members = {
+        ...team.members,
+        [from.userId]: { ...from, role: 'member' as const },
+        [to.userId]: { ...to, role: from.role },
       };
+      const bad = roleInvariant(members);
+      if (bad) return bad;
+      state.team = { ...team, members };
+      notify(state, e, to.userId, 'role', null, from.role);
       return null;
     }
     case 'project.create':
@@ -168,8 +202,7 @@ function mutate(state: State, e: AnyEvent): string | null {
       }
       const t = newTask(e, status, assignee);
       putTask(state, t);
-      if (statusCategory(state, status) === 'proposed')
-        notify(state, e, state.team!.leadId, 'proposed', t.id, t.title);
+      if (statusCategory(state, status) === 'proposed') notifyManagers(state, e, 'proposed', t.id, t.title);
       if (assignee) notify(state, e, assignee, 'assigned', t.id, t.title);
       return null;
     }
@@ -189,7 +222,7 @@ function mutate(state: State, e: AnyEvent): string | null {
       const next = setStatus(state, t, e.payload.status, e.payload.order, e);
       if (changed) {
         notify(state, e, t.authorId, 'status', t.id, next.status);
-        if (!isLead(state, e.actor)) notify(state, e, state.team!.leadId, 'status', t.id, next.status);
+        if (!isLead(state, e.actor)) notifyManagers(state, e, 'status', t.id, next.status);
       }
       return null;
     }

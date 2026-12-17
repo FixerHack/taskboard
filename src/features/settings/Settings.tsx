@@ -4,7 +4,8 @@ import { useApp, useStore } from '../../app/context';
 import { activeMembers, projectList } from '../../app/selectors';
 import { slugify } from '../../app/format';
 import { MEMBER_COLORS } from '../../domain/defaults';
-import { isLead } from '../../domain/permissions';
+import { isLead, isManagerRole } from '../../domain/permissions';
+import { MAX_LEADS, type Member, type Role } from '../../domain/types';
 import { ulid } from '../../domain/ulid';
 import type { StatusCategory, WorkflowStatus } from '../../domain/types';
 import { getLang, setLang, t, type Lang } from '../../i18n';
@@ -49,7 +50,8 @@ export default function Settings({ tab }: { tab: string }) {
 function useLead() {
   const data = useApp((s) => s.data);
   const me = useApp((s) => s.me)!;
-  return { data, me, lead: isLead(data, me) };
+  const role = data.team?.members[me]?.role;
+  return { data, me, lead: isLead(data, me), admin: role === 'admin', role };
 }
 
 function Profile() {
@@ -96,10 +98,10 @@ function Profile() {
 
 function TeamTab() {
   const store = useStore();
-  const { data, me, lead } = useLead();
+  const { data, me, lead, role } = useLead();
   const team = data.team!;
   const [name, setName] = useState(team.name);
-  const others = activeMembers(data).filter((m) => m.userId !== me && m.role === 'member');
+  const others = activeMembers(data).filter((m) => m.userId !== me && !isManagerRole(m.role));
   const [to, setTo] = useState('');
   return (
     <section class="panel form">
@@ -153,13 +155,13 @@ function TeamTab() {
       {lead && (
         <div class="field">
           <span class="field__label">{t('settings.transferLead')}</span>
-          <p class="muted small">{t('settings.transferLeadHint')}</p>
+          <p class="muted small">{t('settings.transferLeadHint', { role: t(`role.${role}`) })}</p>
           <div class="row">
             <select value={to} onChange={(e) => setTo((e.target as HTMLSelectElement).value)}>
               <option value="">—</option>
               {others.map((m) => (
                 <option key={m.userId} value={m.userId}>
-                  {m.name}
+                  {m.name} · {t(`role.${m.role}`)}
                 </option>
               ))}
             </select>
@@ -167,8 +169,12 @@ function TeamTab() {
               class="btn btn--danger"
               disabled={!to}
               onClick={() =>
-                confirm(t('settings.confirmTransfer')) &&
-                store.dispatch({ type: 'team.transferLead', entity: team.id, payload: { userId: to } })
+                confirm(
+                  t('settings.confirmTransfer', {
+                    role: t(`role.${role}`),
+                    name: team.members[to]?.name ?? to,
+                  }),
+                ) && store.dispatch({ type: 'team.transferLead', entity: team.id, payload: { userId: to } })
               }
             >
               {t('settings.transfer')}
@@ -183,14 +189,35 @@ function TeamTab() {
 
 function Members() {
   const store = useStore();
-  const { data, lead } = useLead();
+  const { data, me, lead, admin } = useLead();
   const team = data.team!;
   const members = activeMembers(data);
-  const [f, setF] = useState({ name: '', login: '', cap: '40', role: 'member' as 'member' | 'viewer' });
+  const leadsFull = members.filter((m) => m.role === 'lead').length >= MAX_LEADS;
+  const adminCount = members.filter((m) => m.role === 'admin').length;
+  const [f, setF] = useState({ name: '', login: '', cap: '40', role: 'member' as Role });
+  const privileged = (m: Member) => isManagerRole(m.role);
+  /** Хто що може редагувати — дзеркало authorize(), щоб не показувати заборонені дії. */
+  const canEdit = (m: Member) => admin || (lead && (!privileged(m) || m.userId === me));
+  const canChangeRole = (m: Member) =>
+    admin ? !(m.role === 'admin' && adminCount === 1) : lead && !privileged(m);
+  const canRemove = (m: Member) =>
+    m.userId !== me && (admin ? !(m.role === 'admin' && adminCount === 1) : lead && !privileged(m));
+  const roleOptions = (current: Role) =>
+    (admin ? (['admin', 'lead', 'member', 'viewer'] as Role[]) : (['member', 'viewer'] as Role[])).map(
+      (r) => (
+        <option key={r} value={r} disabled={r === 'lead' && current !== 'lead' && leadsFull}>
+          {t(`role.${r}`)}
+          {r === 'lead' && current !== 'lead' && leadsFull
+            ? ` (${t('member.leadsFull', { max: MAX_LEADS })})`
+            : ''}
+        </option>
+      ),
+    );
   const upd = (userId: string, patch: Record<string, unknown>) =>
     store.dispatch({ type: 'team.member.update', entity: team.id, payload: { userId, ...patch } });
   return (
     <section class="panel">
+      <p class="muted small">{t('settings.rolesHint', { max: MAX_LEADS })}</p>
       <table class="simple-table">
         <thead>
           <tr>
@@ -212,17 +239,16 @@ function Members() {
               </td>
               <td class="muted">@{m.userId}</td>
               <td>
-                {m.role === 'lead' ? (
-                  'Lead'
-                ) : (
+                {canChangeRole(m) ? (
                   <select
                     value={m.role}
-                    disabled={!lead}
+                    aria-label={t('member.role')}
                     onChange={(e) => upd(m.userId, { role: (e.target as HTMLSelectElement).value })}
                   >
-                    <option value="member">{t('role.member')}</option>
-                    <option value="viewer">{t('role.viewer')}</option>
+                    {roleOptions(m.role)}
                   </select>
+                ) : (
+                  <span class={privileged(m) ? 'badge' : ''}>{t(`role.${m.role}`)}</span>
                 )}
               </td>
               <td>
@@ -230,7 +256,7 @@ function Members() {
                   type="number"
                   min="0"
                   style={{ width: '5rem' }}
-                  disabled={!lead}
+                  disabled={!canEdit(m)}
                   value={m.capacityHoursPerWeek}
                   aria-label={t('member.capacity')}
                   onChange={(e) =>
@@ -244,13 +270,13 @@ function Members() {
                 <input
                   type="color"
                   value={m.color}
-                  disabled={!lead}
+                  disabled={!canEdit(m)}
                   aria-label={t('member.color')}
                   onChange={(e) => upd(m.userId, { color: (e.target as HTMLInputElement).value })}
                 />
               </td>
               <td>
-                {lead && m.role !== 'lead' && (
+                {canRemove(m) && (
                   <button
                     class="btn btn--sm btn--ghost"
                     onClick={() =>
@@ -305,10 +331,9 @@ function Members() {
           <select
             value={f.role}
             aria-label={t('member.role')}
-            onChange={(e) => setF({ ...f, role: (e.target as HTMLSelectElement).value as 'member' })}
+            onChange={(e) => setF({ ...f, role: (e.target as HTMLSelectElement).value as Role })}
           >
-            <option value="member">{t('role.member')}</option>
-            <option value="viewer">{t('role.viewer')}</option>
+            {roleOptions('member')}
           </select>
           <input
             type="number"

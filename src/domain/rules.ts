@@ -4,6 +4,7 @@
 import { statusCategory } from './defaults';
 import type { AnyEvent } from './events';
 import { notify, setStatus } from './mutations';
+import { managerIds } from './permissions';
 import type { Rule, RuleCondition, State, Task } from './types';
 
 function matchesTrigger(rule: Rule, e: AnyEvent, before: string | undefined, task: Task): boolean {
@@ -79,9 +80,13 @@ export function applyRules(state: State, e: AnyEvent, before: string | undefined
             setStatus(state, t, a.status, t.order, ruleEv);
           break;
         case 'notify': {
-          const target =
-            a.target === 'assignee' ? t.assigneeId : a.target === 'author' ? t.authorId : state.team?.leadId;
-          notify(state, ruleEv, target, 'rule', t.id, rule.name);
+          const targets =
+            a.target === 'assignee'
+              ? [t.assigneeId]
+              : a.target === 'author'
+                ? [t.authorId]
+                : managerIds(state);
+          for (const target of targets) notify(state, ruleEv, target, 'rule', t.id, rule.name);
           break;
         }
       }
