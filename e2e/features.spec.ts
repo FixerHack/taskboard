@@ -468,6 +468,7 @@ test('один відділ: без проєктів в інтерфейсі; л
     await expect(page.getByRole('combobox', { name: 'Проєкт' })).toHaveCount(0);
   }
   // Стрілки списків не налазять на текст: є місце праворуч
+  await page.locator('select').first().waitFor();
   const pad = await page.evaluate(() =>
     parseFloat(getComputedStyle(document.querySelector('select')!).paddingRight),
   );
