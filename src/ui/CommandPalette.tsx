@@ -4,7 +4,7 @@ import { useApp, useStore } from '../app/context';
 import { navigate, setQuery } from '../app/router';
 import { liveTasks, projectList } from '../app/selectors';
 import { toggleTheme } from '../app/theme';
-import { isLead } from '../domain/permissions';
+import { canCreateTasks, isLead } from '../domain/permissions';
 import { t } from '../i18n';
 import { Modal } from './Modal';
 
@@ -25,7 +25,6 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const commands = useMemo<Cmd[]>(() => {
     const go = (path: string) => () => navigate(path);
     const list: Cmd[] = [
-      { id: 'new', label: t('task.new'), hint: 'C', run: () => setQuery({ new: '1' }) },
       { id: 'my', label: t('nav.myTasks'), run: go('/my') },
       { id: 'inbox', label: t('nav.inbox'), run: go('/inbox') },
       { id: 'all', label: t('nav.allTasks'), run: go('/all') },
@@ -42,6 +41,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       { id: 'undo', label: t('action.undo'), hint: '⌘Z', run: () => store.undo() },
       { id: 'redo', label: t('action.redo'), hint: '⇧⌘Z', run: () => store.redo() },
     ];
+    if (canCreateTasks(data, me))
+      list.unshift({ id: 'new', label: t('task.new'), hint: 'C', run: () => setQuery({ new: '1' }) });
     if (isLead(data, me))
       list.splice(1, 0, { id: 'dist', label: t('nav.distribute'), run: go('/distribute') });
     for (const p of projectList(data)) {

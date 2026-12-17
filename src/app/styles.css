@@ -1281,6 +1281,13 @@ body.is-dragging * {
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
 }
+.td-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+.section-title {
+  margin-top: 20px;
+}
 .matrix td,
 .matrix th {
   text-align: center;

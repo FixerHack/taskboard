@@ -6,7 +6,7 @@ import { filterTasks, isDueSoon, isOverdue, queryFromParams } from '../../app/se
 import { createTaskDraft } from '../../app/actions';
 import { estimateHours, statusCategory } from '../../domain/defaults';
 import { keyBetween } from '../../domain/fractional-index';
-import { isLead } from '../../domain/permissions';
+import { canCreateTasks, isLead } from '../../domain/permissions';
 import type { State, Task, WorkflowStatus } from '../../domain/types';
 import { fmtHours } from '../../app/format';
 import { t } from '../../i18n';
@@ -49,6 +49,7 @@ export function Board({ projectId, route }: { projectId: string; route: Route })
   const data = useApp((s) => s.data);
   const me = useApp((s) => s.me)!;
   const lead = isLead(data, me);
+  const canCreate = canCreateTasks(data, me);
   const query = useMemo(() => queryFromParams(route.query), [route.query.toString()]);
   const tasks = useMemo(() => filterTasks(data, { ...query, projectId }), [data, query, projectId]);
   const workflow = data.team!.settings.workflow;
@@ -217,6 +218,7 @@ export function Board({ projectId, route }: { projectId: string; route: Route })
           data={data}
           me={me}
           lead={lead}
+          canCreate={canCreate}
           now={now}
           projectId={projectId}
           collapsed={collapsed.has(col.id)}
@@ -237,6 +239,7 @@ interface ColumnProps {
   data: State;
   me: string;
   lead: boolean;
+  canCreate: boolean;
   now: number;
   projectId: string;
   collapsed: boolean;
@@ -253,6 +256,7 @@ function Column({
   data,
   me,
   lead,
+  canCreate,
   now,
   projectId,
   collapsed,
@@ -338,6 +342,7 @@ function Column({
         {tasks.length === 0 && over === null && <div class="column__empty">{t('board.emptyColumn')}</div>}
       </div>
       {col.category !== 'proposed' &&
+        canCreate &&
         (adding ? (
           <QuickAdd
             onSubmit={(title) => {

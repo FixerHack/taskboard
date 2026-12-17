@@ -42,6 +42,12 @@ export function isLead(state: State, userId: string): boolean {
   return isManagerRole(roleOf(state, userId));
 }
 
+/** Створювати задачі (Lead — напряму, Member — як пропозицію) може будь-хто, крім Viewer. */
+export function canCreateTasks(state: State, userId: string): boolean {
+  const r = roleOf(state, userId);
+  return r !== null && r !== 'viewer';
+}
+
 export function isAdmin(state: State, userId: string): boolean {
   return roleOf(state, userId) === 'admin';
 }

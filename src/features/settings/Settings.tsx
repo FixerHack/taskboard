@@ -464,35 +464,37 @@ function Workflow() {
                   }}
                 />
               </td>
-              <td class="row">
-                {lead && (
-                  <>
-                    <button
-                      class="icon-btn icon-btn--sm"
-                      disabled={i === 0}
-                      onClick={() => move(i, -1)}
-                      aria-label={t('action.up')}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      class="icon-btn icon-btn--sm"
-                      disabled={i === wf.length - 1}
-                      onClick={() => move(i, 1)}
-                      aria-label={t('action.down')}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      class="btn btn--sm btn--ghost"
-                      disabled={inUse(w.id) || wf.length <= 2}
-                      title={inUse(w.id) ? t('workflow.inUse') : ''}
-                      onClick={() => save(wf.filter((x) => x.id !== w.id))}
-                    >
-                      {t('action.remove')}
-                    </button>
-                  </>
-                )}
+              <td class="td-actions">
+                <div class="row">
+                  {lead && (
+                    <>
+                      <button
+                        class="icon-btn icon-btn--sm"
+                        disabled={i === 0}
+                        onClick={() => move(i, -1)}
+                        aria-label={t('action.up')}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        class="icon-btn icon-btn--sm"
+                        disabled={i === wf.length - 1}
+                        onClick={() => move(i, 1)}
+                        aria-label={t('action.down')}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        class="btn btn--sm btn--ghost"
+                        disabled={inUse(w.id) || wf.length <= 2}
+                        title={inUse(w.id) ? t('workflow.inUse') : ''}
+                        onClick={() => save(wf.filter((x) => x.id !== w.id))}
+                      >
+                        {t('action.remove')}
+                      </button>
+                    </>
+                  )}
+                </div>
               </td>
             </tr>
           ))}
@@ -520,7 +522,7 @@ function Workflow() {
           {t('workflow.add')}
         </button>
       )}
-      <h3>{t('workflow.transitions')}</h3>
+      <h3 class="section-title">{t('workflow.transitions')}</h3>
       <p class="muted small">{t('workflow.transitionsHint')}</p>
       <div class="scroll-x">
         <table class="simple-table matrix">

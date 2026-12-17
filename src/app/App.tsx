@@ -3,7 +3,7 @@ import type { ComponentType } from 'preact';
 import { useApp, useStore } from './context';
 import { navigate, parseHash, setQuery, useRoute, type Route } from './router';
 import { t } from '../i18n';
-import { isLead, memberOf } from '../domain/permissions';
+import { canCreateTasks, isLead, memberOf } from '../domain/permissions';
 import { projectList } from './selectors';
 import { Icon } from '../ui/Icon';
 import { Avatar } from '../ui/Avatar';
@@ -74,6 +74,7 @@ function Shell() {
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const canCreate = useApp((s) => canCreateTasks(s.data, s.me!));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -94,6 +95,7 @@ function Shell() {
       if (mod || e.altKey) return;
       switch (e.key) {
         case 'c':
+          if (!canCreateTasks(store.state.data, store.state.me!)) break;
           e.preventDefault();
           setQuery({ new: '1' });
           break;
@@ -148,7 +150,7 @@ function Shell() {
         </main>
       </div>
       {taskId && <TaskModal taskId={taskId} focus={route.query.get('focus')} />}
-      {route.query.get('new') && <NewTaskModal route={route} />}
+      {route.query.get('new') && canCreate && <NewTaskModal route={route} />}
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
       <Toast />
@@ -308,6 +310,7 @@ function Header({ route, onPalette, onMenu }: { route: Route; onPalette: () => v
   const member = useApp((s) => memberOf(s.data, me));
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
+  const canCreate = useApp((s) => canCreateTasks(s.data, me));
   const [theme, setTheme] = useState(currentTheme());
   const q = route.query.get('q') ?? '';
   const project = route.parts[0] === 'p' ? route.parts[1] : null;
@@ -382,9 +385,11 @@ function Header({ route, onPalette, onMenu }: { route: Route; onPalette: () => v
       >
         <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
       </button>
-      <button class="btn btn--primary" onClick={() => setQuery({ new: '1' })} title="C">
-        <Icon name="plus" /> <span class="hide-sm">{t('task.new')}</span>
-      </button>
+      {canCreate && (
+        <button class="btn btn--primary" onClick={() => setQuery({ new: '1' })} title="C">
+          <Icon name="plus" /> <span class="hide-sm">{t('task.new')}</span>
+        </button>
+      )}
       <a href="#/settings/profile" class="header__me" title={member?.name}>
         <Avatar member={member} size={28} />
       </a>

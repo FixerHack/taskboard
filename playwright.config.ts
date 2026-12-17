@@ -5,6 +5,7 @@ export default defineConfig({
   testDir: 'e2e',
   timeout: 30_000,
   use: {
+    actionTimeout: 10_000,
     ...devices['Desktop Chrome'],
     baseURL: 'http://localhost:4180/taskboard/',
     locale: 'uk-UA',

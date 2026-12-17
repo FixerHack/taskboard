@@ -177,7 +177,14 @@ function RuleEditor({
       class="panel form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (r.name.trim() && r.actions.length) onSave({ ...r, name: r.name.trim().slice(0, 100) });
+        if (!r.name.trim() || !r.actions.length) return;
+        // Мітки нормалізуємо при збереженні, щоб під час набору можна було ставити пробіли.
+        const actions = r.actions
+          .map((a) =>
+            a.type === 'addLabel' || a.type === 'removeLabel' ? { ...a, label: a.label.trim() } : a,
+          )
+          .filter((a) => !((a.type === 'addLabel' || a.type === 'removeLabel') && !a.label));
+        if (actions.length) onSave({ ...r, name: r.name.trim().slice(0, 100), actions });
       }}
     >
       <label class="field">
@@ -328,7 +335,7 @@ function RuleEditor({
                 onInput={(e) =>
                   setAction(i, {
                     type: a.type,
-                    label: (e.target as HTMLInputElement).value.trim().toLowerCase().slice(0, 40),
+                    label: (e.target as HTMLInputElement).value.toLowerCase().slice(0, 40),
                   })
                 }
               />
