@@ -253,14 +253,18 @@ function Step2() {
           value={login}
           onInput={(e) => setLogin((e.target as HTMLInputElement).value)}
         />
-        <input
-          type="number"
-          min="0"
-          aria-label={t('member.capacity')}
-          title={t('member.capacity')}
-          value={cap}
-          onInput={(e) => setCap((e.target as HTMLInputElement).value)}
-        />
+        <label class="suffix" title={t('member.capacity')}>
+          <input
+            type="number"
+            min="0"
+            aria-label={t('member.capacity')}
+            value={cap}
+            onInput={(e) => setCap((e.target as HTMLInputElement).value)}
+          />
+          <span class="suffix__unit" aria-hidden="true">
+            {t('unit.hPerWeek')}
+          </span>
+        </label>
         <button class="btn">{t('action.add')}</button>
       </form>
       <div class="row row--end">
