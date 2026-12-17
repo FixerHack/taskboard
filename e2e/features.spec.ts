@@ -389,7 +389,11 @@ test('налаштування: команда, workflow, проєкти, шаб
   await page.getByRole('tab', { name: 'Google Таблиці' }).click();
   await expect(page.getByRole('button', { name: 'Створити таблицю для команди' })).toBeVisible();
   await page.getByLabel('Посилання на наявну таблицю').fill('https://example.com/not-a-sheet');
-  await page.getByLabel('Google OAuth Client ID').fill('123-abc.apps.googleusercontent.com');
+  // На живому сайті Client ID вбудовано — блок згорнутий
+  const clientId = page.getByLabel('Google OAuth Client ID');
+  if (!(await clientId.isVisible()))
+    await page.getByText('Налаштування Google (один раз для команди)').click();
+  await clientId.fill('123-abc.apps.googleusercontent.com');
   await page.getByRole('button', { name: 'Підключити' }).click();
   await expect(page.getByRole('alert')).toHaveText('Вставте посилання на Google Таблицю');
   await expect(page.getByText(/\/taskboard\/oauth\.html/)).toBeVisible();
