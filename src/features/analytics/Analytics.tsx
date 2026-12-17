@@ -1,3 +1,4 @@
+import { hasManyProjects } from '../../app/selectors';
 // Дашборд команди та особистий дашборд. Розрахунок — у Web Worker; UI не блокується.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
@@ -35,6 +36,7 @@ export default function Analytics({ personal, route }: { personal: boolean; rout
   const store = useStore();
   const data = useApp((s) => s.data);
   const me = useApp((s) => s.me)!;
+  const many = useApp((s) => hasManyProjects(s.data));
   const lead = isLead(data, me);
   const q = route.query;
   const projectId = q.get('project') || null;
@@ -86,18 +88,20 @@ export default function Analytics({ personal, route }: { personal: boolean; rout
         )}
       </div>
       <div class="filters" role="group" aria-label={t('filter.title')}>
-        <select
-          value={projectId ?? ''}
-          onChange={(e) => set('project', (e.target as HTMLSelectElement).value || null)}
-          aria-label={t('task.project')}
-        >
-          <option value="">{t('filter.allProjects')}</option>
-          {Object.values(data.projects).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        {many && (
+          <select
+            value={projectId ?? ''}
+            onChange={(e) => set('project', (e.target as HTMLSelectElement).value || null)}
+            aria-label={t('task.project')}
+          >
+            <option value="">{t('filter.allProjects')}</option>
+            {Object.values(data.projects).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           value={sprintId ?? ''}
           onChange={(e) => set('sprint', (e.target as HTMLSelectElement).value || null)}

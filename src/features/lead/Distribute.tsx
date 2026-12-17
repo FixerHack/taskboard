@@ -4,7 +4,13 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
 import { setQuery } from '../../app/router';
 import { assignDraft } from '../../app/actions';
-import { assignableMembers, liveTasks, loadColor, openLoadByMember } from '../../app/selectors';
+import {
+  assignableMembers,
+  liveTasks,
+  loadColor,
+  openLoadByMember,
+  hasManyProjects,
+} from '../../app/selectors';
 import { fmtDate, fmtHours, fmtPct, PRIORITY_COLORS } from '../../app/format';
 import { estimateHours, statusCategory } from '../../domain/defaults';
 import { isLead } from '../../domain/permissions';
@@ -16,6 +22,7 @@ export function Distribute() {
   const store = useStore();
   const data = useApp((s) => s.data);
   const me = useApp((s) => s.me)!;
+  const many = useApp((s) => hasManyProjects(s.data));
   const [hover, setHover] = useState<string | null>(null);
   const [project, setProject] = useState('');
   const dragging = useRef<string | null>(null);
@@ -69,20 +76,22 @@ export function Distribute() {
     <div class="page distribute">
       <div class="page__head">
         <h1>{t('nav.distribute')}</h1>
-        <select
-          value={project}
-          onChange={(e) => setProject((e.target as HTMLSelectElement).value)}
-          aria-label={t('task.project')}
-        >
-          <option value="">{t('filter.allProjects')}</option>
-          {Object.values(data.projects)
-            .filter((p) => !p.archived)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-        </select>
+        {many && (
+          <select
+            value={project}
+            onChange={(e) => setProject((e.target as HTMLSelectElement).value)}
+            aria-label={t('task.project')}
+          >
+            <option value="">{t('filter.allProjects')}</option>
+            {Object.values(data.projects)
+              .filter((p) => !p.archived)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
+        )}
       </div>
       {proposed.length > 0 && (
         <section class="panel">

@@ -8,6 +8,7 @@ import { slugify } from '../../app/format';
 import { activeMembers } from '../../app/selectors';
 import { createTaskDraft } from '../../app/actions';
 import { MEMBER_COLORS, firstStatusOf } from '../../domain/defaults';
+import { addMember } from '../../app/members';
 import { generateDemo } from '../../domain/demo';
 import { ulid } from '../../domain/ulid';
 import { t } from '../../i18n';
@@ -207,19 +208,7 @@ function Step2() {
   const members = activeMembers(data);
   const add = (e: Event) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    const userId = slugify(login || name);
-    store.dispatch({
-      type: 'team.member.add',
-      entity: data.team!.id,
-      payload: {
-        userId,
-        name: name.trim(),
-        role: 'member',
-        capacityHoursPerWeek: 0, // людина вкаже сама в профілі, якщо захоче
-        color: MEMBER_COLORS[members.length % MEMBER_COLORS.length]!,
-      },
-    });
+    if (!addMember(store, { name, login, role: 'member' })) return;
     setName('');
     setLogin('');
   };
@@ -264,7 +253,6 @@ function Step2() {
 function Step3() {
   const store = useStore();
   const data = useApp((s) => s.data);
-  const [project, setProject] = useState('');
   const [task, setTask] = useState('');
   const finish = (e: Event) => {
     e.preventDefault();
@@ -272,7 +260,8 @@ function Step3() {
     store.dispatch({
       type: 'project.create',
       entity: pid,
-      payload: { name: project.trim() || t('onb.defaultProject'), color: '#6366f1' },
+      // Один відділ — один внутрішній проєкт; у меню він показується як «Дошка».
+      payload: { name: data.team?.name || t('onb.defaultProject'), color: '#6366f1' },
     });
     const next = store.state.data;
     if (task.trim())
@@ -286,23 +275,14 @@ function Step3() {
     store.setOnboarding(null);
     navigate(`/p/${pid}/board`);
   };
-  void data;
   return (
     <Frame step={3}>
       <h2>{t('onb.firstTask')}</h2>
       <form class="form" onSubmit={finish}>
         <label class="field">
-          <span class="field__label">{t('project.name')}</span>
-          <input
-            autofocus
-            value={project}
-            placeholder={t('onb.defaultProject')}
-            onInput={(e) => setProject((e.target as HTMLInputElement).value)}
-          />
-        </label>
-        <label class="field">
           <span class="field__label">{t('onb.firstTaskTitle')}</span>
           <input
+            autofocus
             value={task}
             placeholder={t('onb.firstTaskPlaceholder')}
             onInput={(e) => setTask((e.target as HTMLInputElement).value)}

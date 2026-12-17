@@ -46,6 +46,10 @@ export const projectList = memo((s: State) =>
   Object.values(s.projects).sort((a, b) => a.createdAt - b.createdAt),
 );
 
+/** Більше одного активного проєкту — тоді інтерфейс показує проєкти; інакше працюємо як «один відділ». */
+export const hasManyProjects = (s: State): boolean =>
+  Object.values(s.projects).filter((p) => !p.archived).length > 1;
+
 const DAY = 86_400_000;
 
 export function startOfDay(ts: number): number {

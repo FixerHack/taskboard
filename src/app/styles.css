@@ -236,6 +236,32 @@ select,
   width: 100%;
   resize: vertical;
 }
+/* Однакова стрілка в усіх списках: власний шеврон (колір теми), місце під нього
+   і три крапки для довгого тексту замість налізання на стрілку. */
+select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-2) 50%),
+    linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 50%,
+    calc(100% - 10px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+select:not([multiple]):hover:not(:disabled) {
+  border-color: var(--text-2);
+}
+select option {
+  background: var(--surface);
+  color: var(--text);
+}
 input:disabled,
 select:disabled {
   opacity: 0.65;
@@ -352,6 +378,13 @@ input[type='color'] {
 .form .field input:not([type='checkbox']):not([type='radio']),
 .form .field select {
   width: 100%;
+}
+.field .row > select {
+  flex: 1;
+  min-width: 0;
+}
+.field .row > .btn {
+  flex: none;
 }
 .form > .check,
 .field > .check {
@@ -590,7 +623,8 @@ details.help summary {
 }
 .filters select {
   min-height: 30px;
-  padding: 3px 6px;
+  padding: 3px 26px 3px 8px;
+  max-width: 190px;
 }
 .sync {
   position: relative;
@@ -1881,6 +1915,11 @@ path.clickable:hover {
 }
 
 @media (forced-colors: active) {
+  select:not([multiple]) {
+    appearance: auto;
+    background-image: none;
+    padding-right: 8px;
+  }
   .card,
   .chart,
   .panel,

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.describe.configure({ timeout: 120_000 });
 
-/** Команда «Сайт»: Олег (Admin), Анна (учасник), проєкт «Сайт», задача «Зробити лендинг». */
+/** Команда: Олег (Admin), Анна (учасник), одна дошка відділу, задача «Зробити лендинг». */
 async function setup(page: Page) {
   promptAnswers.length = 0;
   const errors: string[] = [];
@@ -18,7 +18,6 @@ async function setup(page: Page) {
   await page.getByLabel('Логін', { exact: true }).fill('anna');
   await page.getByRole('button', { name: 'Додати' }).click();
   await page.getByRole('button', { name: 'Далі' }).click();
-  await page.getByLabel('Назва проєкту').fill('Сайт');
   await page.getByLabel('Перша задача').fill('Зробити лендинг');
   await page.getByRole('button', { name: 'Готово' }).click();
   await expect(page.locator('.card', { hasText: 'Зробити лендинг' })).toBeVisible();
@@ -177,7 +176,7 @@ test('дошка: швидке додавання, WIP-ліміт, згорта�
   const wip = page.getByLabel('WIP').nth(3); // Proposed, Backlog, To Do, In Progress
   await wip.fill('1');
   await wip.blur();
-  await page.getByRole('link', { name: 'Сайт' }).click();
+  await page.getByRole('link', { name: 'Дошка', exact: true }).click();
   const col = page.getByRole('region', { name: 'In Progress' });
   await expect(col).toContainText('0/1');
 
@@ -426,5 +425,52 @@ test('мобільний: меню-шухляда і компактна шапк
   await expect(page).toHaveURL(/#\/calendar/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('один відділ: без проєктів в інтерфейсі; люди з кириличними іменами без логіна', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await page.getByLabel('Назва команди').fill('Відділ');
+  await page.getByLabel('Ваше імʼя').fill('Ярослав');
+  await page.getByRole('button', { name: 'Створити команду' }).click();
+  // Три людини поспіль без логіна — кожна має отримати власний логін
+  for (const name of ['Петро', 'Іван', 'Петро']) {
+    await page.getByLabel('Імʼя', { exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Додати' }).click();
+  }
+  await expect(page.getByText('@petro', { exact: true })).toBeVisible();
+  await expect(page.getByText('@ivan', { exact: true })).toBeVisible();
+  await expect(page.getByText('@petro-2', { exact: true })).toBeVisible();
+  // Явно вказаний зайнятий логін — помилка, форма не очищається
+  await page.getByLabel('Імʼя', { exact: true }).fill('Ще Петро');
+  await page.getByLabel('Логін', { exact: true }).fill('petro');
+  await page.getByRole('button', { name: 'Додати' }).click();
+  await expect(page.getByText('Логін @petro уже зайнятий')).toBeVisible();
+  await expect(page.getByLabel('Імʼя', { exact: true })).toHaveValue('Ще Петро');
+  await page.getByRole('button', { name: 'Далі' }).click();
+
+  // Крок 3 питає лише першу задачу
+  await expect(page.getByLabel('Назва проєкту')).toHaveCount(0);
+  await page.getByLabel('Перша задача').fill('Звіт за місяць');
+  await page.getByRole('button', { name: 'Готово' }).click();
+  await expect(page.locator('.card', { hasText: 'Звіт за місяць' })).toBeVisible();
+
+  // Меню: «Дошка» замість розділу «Проєкти»; вибору проєкту немає
+  await expect(page.locator('.sidebar').getByRole('link', { name: 'Дошка', exact: true })).toBeVisible();
+  await expect(page.locator('.sidebar').getByText('Проєкти')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Нова задача' }).click();
+  await expect(dialog(page).getByText('Проєкт', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  for (const path of ['#/distribute', '#/timeline', '#/sprints', '#/analytics']) {
+    await page.goto('./' + path);
+    await expect(page.getByRole('combobox', { name: 'Проєкт' })).toHaveCount(0);
+  }
+  // Стрілки списків не налазять на текст: є місце праворуч
+  const pad = await page.evaluate(() =>
+    parseFloat(getComputedStyle(document.querySelector('select')!).paddingRight),
+  );
+  expect(pad).toBeGreaterThanOrEqual(24);
   expect(errors).toEqual([]);
 });

@@ -5,7 +5,7 @@ import { useApp, useStore } from '../../app/context';
 import { setQuery } from '../../app/router';
 import { can } from '../../app/can';
 import { assignDraft, commentDraft, createTaskDraft, moveDraft, updateDraft } from '../../app/actions';
-import { assignableMembers, liveTasks } from '../../app/selectors';
+import { assignableMembers, liveTasks, hasManyProjects } from '../../app/selectors';
 import { fmtDateTime, fmtDuration, fromDateInput, toDateInput, PRIORITY_COLORS } from '../../app/format';
 import { getTimer, startTimer, stopTimer } from '../../app/timer';
 import { firstStatusOf, statusCategory } from '../../domain/defaults';
@@ -47,6 +47,7 @@ function TaskBody({ task, focus, onClose }: { task: Task; focus: string | null; 
   const data = useApp((s) => s.data);
   const me = useApp((s) => s.me)!;
   const lead = isLead(data, me);
+  const many = hasManyProjects(data);
   const team = data.team!;
   const members = assignableMembers(data);
   const ok = (d: AnyDraft) => can(data, me, d);
@@ -272,21 +273,23 @@ function TaskBody({ task, focus, onClose }: { task: Task; focus: string | null; 
               onChange={(labels) => run(updateDraft(task.id, { labels }))}
             />
           </Field>
-          <Field label={t('task.project')}>
-            <select
-              value={task.projectId}
-              disabled={!lead}
-              onChange={(e) =>
-                run(updateDraft(task.id, { projectId: (e.target as HTMLSelectElement).value }))
-              }
-            >
-              {Object.values(data.projects).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {many && (
+            <Field label={t('task.project')}>
+              <select
+                value={task.projectId}
+                disabled={!lead}
+                onChange={(e) =>
+                  run(updateDraft(task.id, { projectId: (e.target as HTMLSelectElement).value }))
+                }
+              >
+                {Object.values(data.projects).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label={t('task.sprint')}>
             <select
               value={task.sprintId ?? ''}

@@ -1,3 +1,4 @@
+import { hasManyProjects } from '../../app/selectors';
 // Спринти: створення, старт/закриття, перенос незакритого, прогрес.
 import { useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
@@ -14,6 +15,7 @@ export default function Sprints() {
   const store = useStore();
   const data = useApp((s) => s.data);
   const me = useApp((s) => s.me)!;
+  const many = useApp((s) => hasManyProjects(s.data));
   const lead = isLead(data, me);
   const projects = Object.values(data.projects).filter((p) => !p.archived);
   const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
@@ -50,17 +52,19 @@ export default function Sprints() {
     <div class="page">
       <div class="page__head">
         <h1>{t('nav.sprints')}</h1>
-        <select
-          value={projectId}
-          onChange={(e) => setProjectId((e.target as HTMLSelectElement).value)}
-          aria-label={t('task.project')}
-        >
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        {many && (
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId((e.target as HTMLSelectElement).value)}
+            aria-label={t('task.project')}
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       {list.length === 0 && <div class="empty">{t('sprint.empty')}</div>}
       <div class="sprints">

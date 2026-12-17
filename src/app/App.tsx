@@ -4,7 +4,7 @@ import { useApp, useStore } from './context';
 import { navigate, parseHash, setQuery, useRoute, type Route } from './router';
 import { t } from '../i18n';
 import { canCreateTasks, isLead, memberOf } from '../domain/permissions';
-import { projectList } from './selectors';
+import { hasManyProjects, projectList } from './selectors';
 import { Icon } from '../ui/Icon';
 import { Avatar } from '../ui/Avatar';
 import { CommandPalette } from '../ui/CommandPalette';
@@ -56,7 +56,13 @@ export function App() {
   const me = useApp((s) => s.me);
   const onboarding = useApp((s) => s.onboarding);
   if (!ready) return <div class="loading">{t('common.loading')}</div>;
-  if (!team || !me || !team.members[me]?.active || onboarding !== null) return <Onboarding />;
+  if (!team || !me || !team.members[me]?.active || onboarding !== null)
+    return (
+      <>
+        <Onboarding />
+        <Toast />
+      </>
+    );
   return <Shell />;
 }
 
@@ -250,6 +256,8 @@ function Sidebar({ route }: { route: Route }) {
   const projects = useApp((s) => projectList(s.data));
   const unread = useApp((s) => (s.data.notifications[me] ?? []).filter((n) => !n.read).length);
   const lead = useApp((s) => isLead(s.data, me));
+  const many = useApp((s) => hasManyProjects(s.data));
+  const boardProject = projects.find((x) => !x.archived);
   const p = route.path;
   const [, , view] = route.parts;
   return (
@@ -258,6 +266,14 @@ function Sidebar({ route }: { route: Route }) {
         <img src={`${import.meta.env.BASE_URL}icon.svg`} width="24" height="24" alt="" />
         <strong>{team.name}</strong>
       </div>
+      {!many && boardProject && (
+        <NavLink
+          to={`/p/${boardProject.id}/${view === 'list' ? 'list' : 'board'}`}
+          icon="board"
+          label={t('view.board')}
+          active={route.parts[0] === 'p'}
+        />
+      )}
       <NavLink to="/my" icon="user" label={t('nav.myTasks')} active={p === '/my'} />
       <NavLink to="/inbox" icon="inbox" label={t('nav.inbox')} active={p === '/inbox'} badge={unread} />
       <NavLink to="/all" icon="list" label={t('nav.allTasks')} active={p === '/all'} />
@@ -272,32 +288,36 @@ function Sidebar({ route }: { route: Route }) {
       <NavLink to="/analytics/me" icon="chart" label={t('nav.myStats')} active={p === '/analytics/me'} />
       <NavLink to="/sprints" icon="sprint" label={t('nav.sprints')} active={p === '/sprints'} />
       <NavLink to="/rules" icon="zap" label={t('nav.rules')} active={p === '/rules'} />
-      <div class="nav__section">
-        {t('nav.projects')}
-        {lead && (
-          <a
-            class="icon-btn icon-btn--sm"
-            href="#/settings/projects"
-            title={t('project.new')}
-            aria-label={t('project.new')}
-          >
-            <Icon name="plus" size={14} />
-          </a>
-        )}
-      </div>
-      {projects
-        .filter((x) => !x.archived)
-        .map((x) => (
-          <a
-            key={x.id}
-            href={`#/p/${x.id}/${view === 'list' ? 'list' : 'board'}`}
-            class={`nav__link ${route.parts[1] === x.id ? 'is-active' : ''}`}
-            aria-current={route.parts[1] === x.id ? 'page' : undefined}
-          >
-            <span class="dot" style={{ background: x.color }} />
-            <span>{x.name}</span>
-          </a>
-        ))}
+      {many ? (
+        <>
+          <div class="nav__section">
+            {t('nav.projects')}
+            {lead && (
+              <a
+                class="icon-btn icon-btn--sm"
+                href="#/settings/projects"
+                title={t('project.new')}
+                aria-label={t('project.new')}
+              >
+                <Icon name="plus" size={14} />
+              </a>
+            )}
+          </div>
+          {projects
+            .filter((x) => !x.archived)
+            .map((x) => (
+              <a
+                key={x.id}
+                href={`#/p/${x.id}/${view === 'list' ? 'list' : 'board'}`}
+                class={`nav__link ${route.parts[1] === x.id ? 'is-active' : ''}`}
+                aria-current={route.parts[1] === x.id ? 'page' : undefined}
+              >
+                <span class="dot" style={{ background: x.color }} />
+                <span>{x.name}</span>
+              </a>
+            ))}
+        </>
+      ) : null}
       <div class="sidebar__spacer" />
       <NavLink to="/settings" icon="settings" label={t('nav.settings')} active={p.startsWith('/settings')} />
     </nav>

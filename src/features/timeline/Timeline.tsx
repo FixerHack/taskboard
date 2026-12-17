@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { useApp } from '../../app/context';
 import { setQuery } from '../../app/router';
-import { liveTasks, startOfDay } from '../../app/selectors';
+import { liveTasks, startOfDay, hasManyProjects } from '../../app/selectors';
 import { fmtDate } from '../../app/format';
 import { statusCategory } from '../../domain/defaults';
 import { t } from '../../i18n';
@@ -11,6 +11,7 @@ const DAY = 86_400_000;
 
 export default function Timeline() {
   const data = useApp((s) => s.data);
+  const many = useApp((s) => hasManyProjects(s.data));
   const [projectId, setProjectId] = useState('');
   const [zoom, setZoom] = useState(18);
   const now = Date.now();
@@ -55,18 +56,20 @@ export default function Timeline() {
     <div class="page timeline">
       <div class="page__head">
         <h1>{t('nav.timeline')}</h1>
-        <select
-          value={projectId}
-          onChange={(e) => setProjectId((e.target as HTMLSelectElement).value)}
-          aria-label={t('task.project')}
-        >
-          <option value="">{t('filter.allProjects')}</option>
-          {Object.values(data.projects).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        {many && (
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId((e.target as HTMLSelectElement).value)}
+            aria-label={t('task.project')}
+          >
+            <option value="">{t('filter.allProjects')}</option>
+            {Object.values(data.projects).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
         <label class="row small">
           {t('timeline.zoom')}
           <input

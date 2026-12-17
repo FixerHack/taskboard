@@ -5,7 +5,8 @@ export type Lang = 'uk' | 'en';
 type Dict = Record<string, string>;
 const DICTS: Record<Lang, Dict> = { uk, en };
 
-let lang: Lang = (localStorage.getItem('lang') as Lang | null) ?? 'uk';
+let lang: Lang =
+  ((typeof localStorage !== 'undefined' && localStorage.getItem('lang')) as Lang | null) || 'uk';
 if (!DICTS[lang]) lang = 'uk';
 
 export function getLang(): Lang {

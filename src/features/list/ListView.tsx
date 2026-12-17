@@ -3,7 +3,13 @@ import { useMemo, useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
 import { setQuery, type Route } from '../../app/router';
 import { assignDraft, moveDraft, updateDraft } from '../../app/actions';
-import { assignableMembers, filterTasks, isOverdue, queryFromParams } from '../../app/selectors';
+import {
+  assignableMembers,
+  filterTasks,
+  isOverdue,
+  queryFromParams,
+  hasManyProjects,
+} from '../../app/selectors';
 import { fmtDate, fromDateInput, PRIORITY_COLORS } from '../../app/format';
 import { estimateHours } from '../../domain/defaults';
 import { isLead } from '../../domain/permissions';
@@ -144,7 +150,7 @@ export function ListView({ projectId, route }: { projectId: string | null; route
             <option value="status">{t('task.status')}</option>
             <option value="assignee">{t('task.assignee')}</option>
             <option value="priority">{t('task.priority')}</option>
-            {!projectId && <option value="project">{t('task.project')}</option>}
+            {!projectId && hasManyProjects(data) && <option value="project">{t('task.project')}</option>}
           </select>
         </label>
         <span class="muted small">{t('list.count', { n: taskRows.length })}</span>

@@ -13,7 +13,6 @@ test('онбординг → задача на дошці → зберігаєт
   await expect(page.getByText('Анна')).toBeVisible();
   await page.getByRole('button', { name: 'Далі' }).click();
 
-  await page.getByLabel('Назва проєкту').fill('Сайт');
   await page.getByLabel('Перша задача').fill('Зробити лендинг');
   await page.getByRole('button', { name: 'Готово' }).click();
 

@@ -135,19 +135,21 @@ export function NewTaskModal({ route }: { route: Route }) {
           />
         </label>
         <div class="grid2">
-          <label class="field">
-            <span class="field__label">{t('task.project')}</span>
-            <select
-              value={f.projectId}
-              onChange={(e) => upd({ projectId: (e.target as HTMLSelectElement).value })}
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {projects.length > 1 && (
+            <label class="field">
+              <span class="field__label">{t('task.project')}</span>
+              <select
+                value={f.projectId}
+                onChange={(e) => upd({ projectId: (e.target as HTMLSelectElement).value })}
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {lead && (
             <label class="field">
               <span class="field__label">{t('task.status')}</span>

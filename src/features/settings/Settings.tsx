@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
 import { activeMembers, projectList } from '../../app/selectors';
 import { slugify } from '../../app/format';
-import { MEMBER_COLORS } from '../../domain/defaults';
+import { addMember } from '../../app/members';
 import { isLead, isManagerRole } from '../../domain/permissions';
 import { MAX_LEADS, type Member, type Role } from '../../domain/types';
 import { ulid } from '../../domain/ulid';
@@ -331,18 +331,7 @@ function Members() {
           class="form grid3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!f.name.trim()) return;
-            store.dispatch({
-              type: 'team.member.add',
-              entity: team.id,
-              payload: {
-                userId: slugify(f.login || f.name),
-                name: f.name.trim(),
-                role: f.role,
-                capacityHoursPerWeek: 0,
-                color: MEMBER_COLORS[Object.keys(team.members).length % MEMBER_COLORS.length]!,
-              },
-            });
+            if (!addMember(store, { name: f.name, login: f.login, role: f.role })) return;
             setF({ ...f, name: '', login: '' });
           }}
         >
@@ -578,6 +567,7 @@ function Projects() {
   const [color, setColor] = useState('#6366f1');
   return (
     <section class="panel">
+      <p class="muted small">{t('project.hint')}</p>
       <ul class="plain">
         {projectList(data).map((p) => (
           <li key={p.id} class="row">
