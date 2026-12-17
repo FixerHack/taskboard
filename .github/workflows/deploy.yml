@@ -30,6 +30,8 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+          # Публічний OAuth Client ID для Google Таблиць (Settings → Variables). Не секрет.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       - run: npm run size
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3

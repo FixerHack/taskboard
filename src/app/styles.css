@@ -166,6 +166,9 @@ kbd {
   text-decoration: line-through;
   color: var(--text-2);
 }
+.text-warn {
+  color: var(--warn);
+}
 .text-danger {
   color: var(--danger);
 }
@@ -378,6 +381,9 @@ input[type='color'] {
 .form .field input:not([type='checkbox']):not([type='radio']),
 .form .field select {
   width: 100%;
+}
+.field > .btn {
+  align-self: flex-start;
 }
 .field .row > select {
   flex: 1;
@@ -643,6 +649,9 @@ details.help summary {
 }
 .sync--error {
   color: var(--danger);
+}
+.sync--auth {
+  color: var(--warn);
 }
 .sync--offline {
   color: var(--warn);

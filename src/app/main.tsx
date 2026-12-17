@@ -6,9 +6,10 @@ import { AppStore } from './store';
 import { services } from './services';
 import { applyTheme } from './theme';
 import { Storage } from '../storage/db';
-import { SyncManager } from '../sync/manager';
+import { SyncManager, snapshotHook } from '../sync/manager';
+import { taskRows } from '../features/settings/dataTransfer';
+import { getLang, t } from '../i18n';
 import { watchNotifications } from '../features/inbox/browserNotify';
-import { getLang } from '../i18n';
 
 async function boot() {
   applyTheme();
@@ -20,6 +21,11 @@ async function boot() {
     console.error('IndexedDB unavailable, running in memory', err);
   }
   const store = new AppStore(storage);
+  // Аркуш «Задачі» в Google Таблиці: ті самі колонки, що й CSV, із зрозумілими заголовками
+  snapshotHook.rows = () => {
+    const [head, ...rows] = taskRows(store.state.data);
+    return [head!.map((h) => t(`sheet.col.${h}`)), ...rows];
+  };
   services.sync = new SyncManager(store, storage);
   render(
     <StoreContext.Provider value={store}>

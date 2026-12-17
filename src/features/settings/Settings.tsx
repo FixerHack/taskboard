@@ -803,17 +803,7 @@ function Templates() {
 function SyncTab() {
   return (
     <section class="panel">
-      <p class="muted">{t('sync.intro')}</p>
       <SyncSetup />
-      <details class="help">
-        <summary>{t('sync.howTo')}</summary>
-        <ol>
-          <li>{t('sync.step1')}</li>
-          <li>{t('sync.step2')}</li>
-          <li>{t('sync.step3')}</li>
-          <li>{t('sync.step4')}</li>
-        </ol>
-      </details>
     </section>
   );
 }

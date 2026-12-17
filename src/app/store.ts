@@ -9,7 +9,7 @@ import { validateEvent } from '../domain/validate';
 import type { State } from '../domain/types';
 import type { Storage } from '../storage/db';
 
-export type SyncStatus = 'local' | 'idle' | 'syncing' | 'offline' | 'error';
+export type SyncStatus = 'local' | 'idle' | 'syncing' | 'offline' | 'error' | 'auth';
 
 export interface AppState {
   ready: boolean;

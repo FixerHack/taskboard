@@ -1,7 +1,7 @@
 // Онбординг у 3 кроки: команда → люди → перша задача.
 // Альтернативи: демо-дані, підключення до наявної команди через GitHub, імпорт JSON.
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
 import { navigate } from '../../app/router';
 import { slugify } from '../../app/format';
@@ -14,6 +14,8 @@ import { ulid } from '../../domain/ulid';
 import { t } from '../../i18n';
 import { importFile } from '../settings/dataTransfer';
 import { SyncSetup } from '../settings/SyncSetup';
+import { services } from '../../app/services';
+import type { SheetTab } from '../../sync/sheets';
 
 export function Onboarding() {
   const team = useApp((s) => s.data.team);
@@ -165,24 +167,58 @@ function WhoAreYou() {
   const data = useApp((s) => s.data);
   const sync = useApp((s) => s.sync);
   const members = activeMembers(data);
+  const sheets = services.sync?.config?.kind === 'sheets';
+  // Режим Таблиць: показуємо, які логіни вже зайняті іншими Google-акаунтами
+  const [tabs, setTabs] = useState<SheetTab[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (sheets) void services.sync!.sheetTabs().then(setTabs, (e) => setError(String(e?.message ?? e)));
+  }, [sheets, members.length]);
+  const claimOf = (userId: string) => tabs?.find((x) => x.owner === userId)?.claim ?? 'free';
+  const pickable = sync.status === 'local' || sheets;
   return (
     <Frame step={null}>
       <h2>{t('onb.whoAreYou')}</h2>
-      {sync.status !== 'local' ? (
+      {!pickable ? (
         <p class="muted">{t('onb.notMember')}</p>
       ) : (
         <>
-          <p class="muted">{t('onb.pickYourself')}</p>
+          <p class="muted">{sheets ? t('onb.pickYourselfSheets') : t('onb.pickYourself')}</p>
           <ul class="plain who">
-            {members.map((m) => (
-              <li key={m.userId}>
-                <button class="btn block" onClick={() => void store.setMe(m.userId)}>
-                  <span class="dot" style={{ background: m.color }} /> {m.name}{' '}
-                  <span class="muted">@{m.userId}</span>
-                </button>
-              </li>
-            ))}
+            {members.map((m) => {
+              const taken = sheets && claimOf(m.userId) === 'other';
+              return (
+                <li key={m.userId}>
+                  <button
+                    class="btn block"
+                    disabled={taken || busy || (sheets && !tabs)}
+                    onClick={async () => {
+                      if (!sheets) return void store.setMe(m.userId);
+                      setBusy(true);
+                      setError('');
+                      try {
+                        await services.sync!.claimSheets(m.userId);
+                      } catch (e) {
+                        setError((e as Error).message === 'login-taken' ? t('sync.g.loginTaken') : String(e));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <span class="dot" style={{ background: m.color }} /> {m.name}{' '}
+                    <span class="muted">@{m.userId}</span>
+                    {taken && <span class="muted small"> · {t('onb.taken')}</span>}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
+          {error && (
+            <p class="text-danger" role="alert">
+              {error}
+            </p>
+          )}
         </>
       )}
       <button

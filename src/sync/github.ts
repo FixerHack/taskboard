@@ -1,7 +1,7 @@
 // GitHubRepoAdapter: журнал подій у гілці репозиторію через GitHub REST API.
 // Кожен учасник пише лише у свій файл events/<YYYY-MM>/<userId>.jsonl → немає конфліктів злиття.
 import type { AnyEvent } from '../domain/events';
-import type { SyncAdapter } from './adapter';
+import { SyncError, type SyncBackend } from './adapter';
 
 export interface GitHubConfig {
   owner: string;
@@ -17,16 +17,9 @@ export interface SyncMeta {
   shas: Record<string, string>;
 }
 
-export class GitHubError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly resetAt: number | null = null,
-  ) {
-    super(message);
-  }
-  get rateLimited(): boolean {
-    return this.resetAt !== null;
+export class GitHubError extends SyncError {
+  constructor(message: string, status: number, resetAt: number | null = null) {
+    super(message, status, resetAt, status === 401);
   }
 }
 
@@ -69,7 +62,8 @@ export function parseJsonl(text: string): unknown[] {
   return out;
 }
 
-export class GitHubRepoAdapter implements SyncAdapter {
+export class GitHubRepoAdapter implements SyncBackend {
+  readonly kind = 'github' as const;
   meta: SyncMeta = { etag: null, shas: {} };
   private api: string;
 

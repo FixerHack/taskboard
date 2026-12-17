@@ -1,5 +1,6 @@
 // Експорт/імпорт журналу (JSON) та експорт задач у CSV.
 import type { AppStore } from '../../app/store';
+import type { State } from '../../domain/types';
 import { estimateHours, statusCategory } from '../../domain/defaults';
 import { t } from '../../i18n';
 
@@ -30,8 +31,8 @@ export function csvCell(v: unknown): string {
   return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-export function exportCsv(store: AppStore): void {
-  const s = store.state.data;
+/** Таблиця задач (заголовок + рядки): для CSV і аркуша «Задачі» в Google Таблиці. */
+export function taskRows(s: State): (string | number)[][] {
   const head = [
     'id',
     'title',
@@ -47,7 +48,7 @@ export function exportCsv(store: AppStore): void {
     'created',
     'done',
   ];
-  const rows = Object.values(s.tasks)
+  const rows: (string | number)[][] = Object.values(s.tasks)
     .filter((x) => !x.deleted)
     .map((x) => [
       x.id,
@@ -64,7 +65,12 @@ export function exportCsv(store: AppStore): void {
       new Date(x.createdAt).toISOString(),
       x.doneAt ? new Date(x.doneAt).toISOString() : '',
     ]);
-  const csv = '﻿' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
+  return [head, ...rows];
+}
+
+export function exportCsv(store: AppStore): void {
+  const [head, ...rows] = taskRows(store.state.data);
+  const csv = '﻿' + [head!, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
   download(`taskboard-tasks-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8');
 }
 

@@ -383,8 +383,15 @@ test('налаштування: команда, workflow, проєкти, шаб
   await page.getByLabel('Імпорт JSON').setInputFiles(path!);
   await expect(page.getByText(/Імпортовано подій/)).toBeVisible();
 
-  // Синхронізація: валідація репозиторію без мережі
+  // Синхронізація: Google Таблиці за замовчуванням, перевірки без мережі; вкладка GitHub
   await page.goto('./#/settings/sync');
+  await expect(page.getByRole('button', { name: 'Створити таблицю для команди' })).toBeVisible();
+  await page.getByLabel('Посилання на наявну таблицю').fill('https://example.com/not-a-sheet');
+  await page.getByLabel('Google OAuth Client ID').fill('123-abc.apps.googleusercontent.com');
+  await page.getByRole('button', { name: 'Підключити' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Вставте посилання на Google Таблицю');
+  await expect(page.getByText(/\/taskboard\/oauth\.html/)).toBeVisible();
+  await page.getByRole('tab', { name: 'GitHub' }).click();
   await expect(page.getByText('Репозиторій даних')).toBeVisible();
   expect(errors).toEqual([]);
 });

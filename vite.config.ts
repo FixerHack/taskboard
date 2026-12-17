@@ -26,6 +26,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,json}'],
         navigateFallback: 'index.html',
+        // Сторінка повернення з входу Google має відкриватися сама, а не як застосунок
+        navigateFallbackDenylist: [/oauth\.html/],
       },
     }),
   ],

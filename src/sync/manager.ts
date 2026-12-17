@@ -1,17 +1,29 @@
 // Керує синхронізацією: debounce відправки, polling активної вкладки, офлайн-черга, backoff.
 import type { AppStore } from '../app/store';
 import type { Storage } from '../storage/db';
-import { GitHubError, GitHubRepoAdapter, type GitHubConfig, type SyncMeta } from './github';
+import { SyncError, type SyncBackend } from './adapter';
+import { GitHubRepoAdapter, type GitHubConfig } from './github';
+import { GoogleSheetsAdapter, type SheetTab, type SheetsConfig } from './sheets';
+import { signInWithGoogle } from './googleAuth';
 
-export interface StoredSyncConfig extends GitHubConfig {
+export interface StoredGitHubConfig extends GitHubConfig {
+  kind?: 'github';
   login: string;
 }
+export interface StoredSheetsConfig extends SheetsConfig {
+  kind: 'sheets';
+}
+export type StoredSyncConfig = StoredGitHubConfig | StoredSheetsConfig;
+
+/** Рядки для аркуша «Задачі»; підставляє застосунок (щоб sync не залежав від UI). */
+export const snapshotHook: { rows: (() => (string | number)[][]) | null } = { rows: null };
 
 const PUSH_DEBOUNCE = 4000;
 const POLL_INTERVAL = 25_000;
 
 export class SyncManager {
-  adapter: GitHubRepoAdapter | null = null;
+  adapter: SyncBackend | null = null;
+  config: StoredSyncConfig | null = null;
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private busy: Promise<void> = Promise.resolve();
@@ -37,16 +49,69 @@ export class SyncManager {
   async connect(cfg: GitHubConfig): Promise<{ login: string; canPush: boolean }> {
     const adapter = new GitHubRepoAdapter(cfg, this.fetchFn);
     const v = await adapter.verify();
-    const stored: StoredSyncConfig = { ...cfg, login: v.login };
+    const stored: StoredGitHubConfig = { kind: 'github', ...cfg, login: v.login };
     await this.storage?.set('sync', stored);
     await this.storage?.del('syncMeta');
     await this.start(stored, true);
     return v;
   }
 
+  /**
+   * Підключення до Google Таблиці (вхід уже виконано). Якщо userId відомий — одразу займаємо
+   * свій аркуш журналу; інакше лише читаємо, а людина обере себе зі списку команди (claimSheets).
+   */
+  async connectSheets(cfg: SheetsConfig): Promise<{ title: string }> {
+    const adapter = new GoogleSheetsAdapter(cfg, this.fetchFn);
+    const v = await adapter.verify();
+    if (cfg.userId) await adapter.claim(cfg.userId);
+    const stored: StoredSheetsConfig = { kind: 'sheets', ...cfg };
+    await this.storage?.set('sync', stored);
+    await this.storage?.del('syncMeta');
+    await this.start(stored, true);
+    return v;
+  }
+
+  /** Аркуші журналу таблиці: хто вже зайняв який логін. */
+  async sheetTabs(): Promise<SheetTab[]> {
+    if (!(this.adapter instanceof GoogleSheetsAdapter)) return [];
+    return this.adapter.tabs();
+  }
+
+  /** Обрати себе в команді (режим Таблиць): створює захищений аркуш журналу. */
+  async claimSheets(userId: string): Promise<void> {
+    const a = this.adapter;
+    if (!(a instanceof GoogleSheetsAdapter) || this.config?.kind !== 'sheets') return;
+    await a.claim(userId);
+    a.cfg.userId = userId;
+    this.config = { ...this.config, userId };
+    await this.storage?.set('sync', this.config);
+    await this.store.setMe(userId);
+    this.schedulePush(0);
+  }
+
+  /** Повторний вхід у Google (токен діє ~1 год). Викликати синхронно з обробника кліку. */
+  reauth(): Promise<void> {
+    const cfg = this.config;
+    if (cfg?.kind !== 'sheets') return Promise.resolve();
+    return signInWithGoogle(cfg.clientId, cfg.email).then(async (tok) => {
+      const next: StoredSheetsConfig = { ...cfg, accessToken: tok.accessToken, expiresAt: tok.expiresAt };
+      this.config = next;
+      if (this.adapter instanceof GoogleSheetsAdapter) {
+        this.adapter.cfg.accessToken = tok.accessToken;
+        this.adapter.cfg.expiresAt = tok.expiresAt;
+      }
+      await this.storage?.set('sync', next);
+      this.backoffUntil = this.rateLimitUntil = 0;
+      this.failures = 0;
+      this.store.setSync({ status: 'idle', message: '' });
+      await this.syncNow();
+    });
+  }
+
   async disconnect(wipeToken = true): Promise<void> {
     this.stop();
     this.adapter = null;
+    this.config = null;
     if (wipeToken) {
       await this.storage?.del('sync');
       await this.storage?.del('syncMeta');
@@ -55,16 +120,30 @@ export class SyncManager {
   }
 
   private async start(cfg: StoredSyncConfig, initial: boolean): Promise<void> {
-    this.adapter = new GitHubRepoAdapter(cfg, this.fetchFn);
-    const meta = await this.storage?.get<SyncMeta>('syncMeta');
-    if (meta) this.adapter.meta = meta;
-    // Ідентичність = GitHub login
-    if (this.store.state.me !== cfg.login) await this.store.setMe(cfg.login);
+    this.config = cfg;
+    let identity: string | null;
+    if (cfg.kind === 'sheets') {
+      const a = new GoogleSheetsAdapter(cfg, this.fetchFn);
+      a.snapshot = snapshotHook.rows;
+      this.adapter = a;
+      identity = cfg.userId;
+    } else {
+      this.adapter = new GitHubRepoAdapter(cfg, this.fetchFn);
+      identity = cfg.login; // Ідентичність = GitHub login
+    }
+    const meta = await this.storage?.get<unknown>('syncMeta');
+    if (meta && typeof meta === 'object' && this.metaFits(meta)) this.adapter.meta = meta;
+    if (identity && this.store.state.me !== identity) await this.store.setMe(identity);
     this.store.setSync({ status: 'idle', message: '' });
     this.listen();
     this.startPolling();
     await this.syncNow();
     if (initial) this.schedulePush(0);
+  }
+
+  /** Збережений стан читання має відповідати типу бекенда (після зміни GitHub ↔ Таблиці). */
+  private metaFits(meta: object): boolean {
+    return this.adapter?.kind === 'sheets' ? 'rows' in meta : 'shas' in meta;
   }
 
   stop(): void {
@@ -166,7 +245,14 @@ export class SyncManager {
       }
       this.store.setSync({ status: 'syncing', pending: outbox.length });
       try {
-        // Пишемо лише власні події (у свій файл); чужі в outbox (імпорт) — теж від їх авторів
+        // GitHub: кожна подія йде у файл свого автора. Таблиці: лише власні події у свій аркуш —
+        // чужі (створені тут через «Перемкнути користувача») лишаються локальними.
+        if (a.kind === 'sheets') {
+          const me = this.config?.kind === 'sheets' ? this.config.userId : null;
+          if (!me) return; // ще не обрано себе в команді
+          const foreign = outbox.filter((e) => e.actor !== me).length;
+          if (foreign) console.warn(`[sync] ${foreign} events by other members stay local`);
+        }
         await a.push(outbox);
         await this.storage.clearOutbox(outbox.map((e) => e.id));
         await this.storage.set('syncMeta', a.meta);
@@ -187,7 +273,13 @@ export class SyncManager {
 
   private fail(err: unknown): void {
     this.failures++;
-    if (err instanceof GitHubError && err.rateLimited) {
+    if (err instanceof SyncError && err.needsAuth && this.adapter?.kind === 'sheets') {
+      // Без входу автоповтор марний — чекаємо, поки людина натисне «Увійти»
+      this.backoffUntil = Number.MAX_SAFE_INTEGER;
+      this.store.setSync({ status: 'auth', message: '' });
+      return;
+    }
+    if (err instanceof SyncError && err.rateLimited) {
       this.backoffUntil = this.rateLimitUntil = err.resetAt!;
       this.store.setSync({
         status: 'error',
@@ -195,7 +287,7 @@ export class SyncManager {
       });
       return;
     }
-    if (err instanceof GitHubError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+    if (err instanceof SyncError && (err.status === 401 || err.status === 403 || err.status === 404)) {
       this.store.setSync({ status: 'error', message: err.message });
       this.backoffUntil = Date.now() + 5 * 60_000;
       return;
