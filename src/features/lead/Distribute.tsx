@@ -160,17 +160,19 @@ export function Distribute() {
                   </div>
                 </div>
               </header>
-              <div
-                class={`meter meter--${loadColor(pct)}`}
-                role="meter"
-                aria-valuenow={Math.round(pct)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label={t('distribute.load')}
-              >
-                <span style={{ width: `${Math.min(pct, 100)}%` }} />
-                <em>{fmtPct(pct)}</em>
-              </div>
+              {m.capacityHoursPerWeek > 0 && (
+                <div
+                  class={`meter meter--${loadColor(pct)}`}
+                  role="meter"
+                  aria-valuenow={Math.round(pct)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={t('distribute.load')}
+                >
+                  <span style={{ width: `${Math.min(pct, 100)}%` }} />
+                  <em>{fmtPct(pct)}</em>
+                </div>
+              )}
               <div class="dcol__list">
                 {mine.map((x) => (
                   <MiniCard key={x.id} task={x} hours={estimateHours(data, x)} dragProps={dragProps(x)} />

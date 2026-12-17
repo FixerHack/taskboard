@@ -223,10 +223,20 @@ function Dashboard({
           />
           <Stat
             label={t('stats.myLoad')}
-            value={fmtPct(r.personal.utilization)}
-            sub={`${fmtHours(r.personal.openHours)} / ${fmtHours(r.personal.capacity)}`}
+            value={r.personal.capacity ? fmtPct(r.personal.utilization) : '—'}
+            sub={
+              r.personal.capacity
+                ? `${fmtHours(r.personal.openHours)} / ${fmtHours(r.personal.capacity)}`
+                : `${fmtHours(r.personal.openHours)} · ${t('member.capacityUnset')}`
+            }
             status={
-              r.personal.utilization > 100 ? 'critical' : r.personal.utilization >= 80 ? 'warning' : 'good'
+              !r.personal.capacity
+                ? undefined
+                : r.personal.utilization > 100
+                  ? 'critical'
+                  : r.personal.utilization >= 80
+                    ? 'warning'
+                    : 'good'
             }
           />
           <Stat label={t('stats.timeLogged')} value={fmtDuration(r.personal.timeLoggedMs)} />

@@ -47,6 +47,9 @@ export default function Timeline() {
   const x = (ts: number) => LABEL + ((ts - start) / DAY) * zoom;
   const rowOf = new Map(tasks.map((tk, i) => [tk.id, i]));
   const y = (i: number) => 30 + i * ROW;
+  // Підпис першого дня показуємо, лише якщо він не наляже на мітку найближчого понеділка (~60px).
+  const toMonday = (8 - new Date(start).getDay()) % 7;
+  const firstLabelFits = toMonday === 0 || toMonday * zoom >= 60;
 
   return (
     <div class="page timeline">
@@ -99,7 +102,7 @@ export default function Timeline() {
                   <rect x={x(d)} y={22} width={zoom} height={H} class="gantt-weekend" />
                 )}
                 {monday && <line x1={x(d)} x2={x(d)} y1={22} y2={H} class="viz-grid" />}
-                {(monday || i === 0) && (
+                {(monday || (i === 0 && firstLabelFits)) && (
                   <text x={x(d) + 2} y={14} class="viz-tick">
                     {fmtDate(d)}
                   </text>

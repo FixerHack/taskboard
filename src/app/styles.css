@@ -349,9 +349,13 @@ input[type='color'] {
   letter-spacing: 0.03em;
   color: var(--text-2);
 }
-.form .field input,
+.form .field input:not([type='checkbox']):not([type='radio']),
 .form .field select {
   width: 100%;
+}
+.form > .check,
+.field > .check {
+  margin-bottom: 10px;
 }
 .grid2 {
   display: grid;
@@ -1070,6 +1074,19 @@ body.is-dragging * {
 .td--title {
   color: var(--text);
 }
+/* Середня ширина: звужуємо колонки й ховаємо «Оцінку», щоб назва лишалась читабельною. */
+@media (max-width: 1200px) {
+  .tr {
+    grid-template-columns: 44px minmax(0, 1fr) 110px 120px 84px 0;
+  }
+  .table:has(.td--check) .tr {
+    grid-template-columns: 28px 44px minmax(0, 1fr) 110px 120px 84px 0;
+  }
+  .table:not(:has(.td--check)) .tr:not(.tr--group) > :nth-child(6),
+  .table:has(.td--check) .tr:not(.tr--group) > :nth-child(7) {
+    display: none;
+  }
+}
 .td--prio .prio {
   margin: 0;
 }
@@ -1411,8 +1428,31 @@ body.is-dragging * {
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 12px;
 }
-.sprint header h2 {
+.sprint__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sprint__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.sprint__title h2 {
   margin: 0;
+  white-space: nowrap;
+}
+.sprint__dates {
+  white-space: nowrap;
+}
+.sprint__links {
+  display: flex;
+  gap: 4px;
+  flex: none;
 }
 .sprint--active {
   border-color: var(--accent);

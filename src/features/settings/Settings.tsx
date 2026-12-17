@@ -245,85 +245,87 @@ function Members() {
   return (
     <section class="panel">
       <p class="muted small">{t('settings.rolesHint', { max: MAX_LEADS })}</p>
-      <table class="simple-table">
-        <thead>
-          <tr>
-            <th>{t('member.name')}</th>
-            <th>{t('member.login')}</th>
-            <th>{t('member.role')}</th>
-            <th>{t('member.capacity')}</th>
-            <th>{t('member.color')}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {members.map((m) => (
-            <tr key={m.userId}>
-              <td>
-                <span class="row">
-                  <Avatar member={m} /> {m.name}
-                </span>
-              </td>
-              <td class="muted">@{m.userId}</td>
-              <td>
-                {canChangeRole(m) ? (
-                  <select
-                    value={m.role}
-                    aria-label={t('member.role')}
-                    onChange={(e) => upd(m.userId, { role: (e.target as HTMLSelectElement).value })}
-                  >
-                    {roleOptions(m.role)}
-                  </select>
-                ) : (
-                  <span class={privileged(m) ? 'badge' : ''}>{t(`role.${m.role}`)}</span>
-                )}
-              </td>
-              <td>
-                <input
-                  type="number"
-                  min="0"
-                  style={{ width: '5rem' }}
-                  disabled={!canEdit(m)}
-                  value={m.capacityHoursPerWeek || ''}
-                  placeholder="—"
-                  aria-label={t('member.capacity')}
-                  onChange={(e) =>
-                    upd(m.userId, {
-                      capacityHoursPerWeek: Math.max(0, Number((e.target as HTMLInputElement).value) || 0),
-                    })
-                  }
-                />
-              </td>
-              <td>
-                <input
-                  type="color"
-                  value={m.color}
-                  disabled={!canEdit(m)}
-                  aria-label={t('member.color')}
-                  onChange={(e) => upd(m.userId, { color: (e.target as HTMLInputElement).value })}
-                />
-              </td>
-              <td>
-                {canRemove(m) && (
-                  <button
-                    class="btn btn--sm btn--ghost"
-                    onClick={() =>
-                      confirm(t('member.confirmRemove', { name: m.name })) &&
-                      store.dispatch({
-                        type: 'team.member.remove',
-                        entity: team.id,
-                        payload: { userId: m.userId },
+      <div class="scroll-x">
+        <table class="simple-table">
+          <thead>
+            <tr>
+              <th>{t('member.name')}</th>
+              <th>{t('member.login')}</th>
+              <th>{t('member.role')}</th>
+              <th>{t('member.capacity')}</th>
+              <th>{t('member.color')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {members.map((m) => (
+              <tr key={m.userId}>
+                <td>
+                  <span class="row">
+                    <Avatar member={m} /> {m.name}
+                  </span>
+                </td>
+                <td class="muted">@{m.userId}</td>
+                <td>
+                  {canChangeRole(m) ? (
+                    <select
+                      value={m.role}
+                      aria-label={t('member.role')}
+                      onChange={(e) => upd(m.userId, { role: (e.target as HTMLSelectElement).value })}
+                    >
+                      {roleOptions(m.role)}
+                    </select>
+                  ) : (
+                    <span class={privileged(m) ? 'badge' : ''}>{t(`role.${m.role}`)}</span>
+                  )}
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    min="0"
+                    style={{ width: '5rem' }}
+                    disabled={!canEdit(m)}
+                    value={m.capacityHoursPerWeek || ''}
+                    placeholder="—"
+                    aria-label={t('member.capacity')}
+                    onChange={(e) =>
+                      upd(m.userId, {
+                        capacityHoursPerWeek: Math.max(0, Number((e.target as HTMLInputElement).value) || 0),
                       })
                     }
-                  >
-                    {t('action.remove')}
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  />
+                </td>
+                <td>
+                  <input
+                    type="color"
+                    value={m.color}
+                    disabled={!canEdit(m)}
+                    aria-label={t('member.color')}
+                    onChange={(e) => upd(m.userId, { color: (e.target as HTMLInputElement).value })}
+                  />
+                </td>
+                <td>
+                  {canRemove(m) && (
+                    <button
+                      class="btn btn--sm btn--ghost"
+                      onClick={() =>
+                        confirm(t('member.confirmRemove', { name: m.name })) &&
+                        store.dispatch({
+                          type: 'team.member.remove',
+                          entity: team.id,
+                          payload: { userId: m.userId },
+                        })
+                      }
+                    >
+                      {t('action.remove')}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {lead && (
         <form
           class="form grid3"
@@ -400,106 +402,108 @@ function Workflow() {
   return (
     <section class="panel">
       <p class="muted small">{t('workflow.hint')}</p>
-      <table class="simple-table">
-        <thead>
-          <tr>
-            <th>{t('workflow.name')}</th>
-            <th>{t('workflow.category')}</th>
-            <th>{t('workflow.wip')}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {wf.map((w, i) => (
-            <tr key={w.id}>
-              <td>
-                <input
-                  value={w.name}
-                  disabled={!lead}
-                  aria-label={t('workflow.name')}
-                  onChange={(e) =>
-                    save(
-                      wf.map((x) =>
-                        x.id === w.id
-                          ? { ...x, name: (e.target as HTMLInputElement).value.slice(0, 40) || x.name }
-                          : x,
-                      ),
-                    )
-                  }
-                />
-              </td>
-              <td>
-                <select
-                  value={w.category}
-                  disabled={!lead}
-                  aria-label={t('workflow.category')}
-                  onChange={(e) =>
-                    save(
-                      wf.map((x) =>
-                        x.id === w.id
-                          ? { ...x, category: (e.target as HTMLSelectElement).value as StatusCategory }
-                          : x,
-                      ),
-                    )
-                  }
-                >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {t(`category.${c}`)}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td>
-                <input
-                  type="number"
-                  min="0"
-                  style={{ width: '4.5rem' }}
-                  disabled={!lead}
-                  value={w.wipLimit ?? ''}
-                  aria-label={t('workflow.wip')}
-                  onChange={(e) => {
-                    const v = Number((e.target as HTMLInputElement).value);
-                    save(wf.map((x) => (x.id === w.id ? { ...x, wipLimit: v > 0 ? v : undefined } : x)));
-                  }}
-                />
-              </td>
-              <td class="td-actions">
-                <div class="row">
-                  {lead && (
-                    <>
-                      <button
-                        class="icon-btn icon-btn--sm"
-                        disabled={i === 0}
-                        onClick={() => move(i, -1)}
-                        aria-label={t('action.up')}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        class="icon-btn icon-btn--sm"
-                        disabled={i === wf.length - 1}
-                        onClick={() => move(i, 1)}
-                        aria-label={t('action.down')}
-                      >
-                        ↓
-                      </button>
-                      <button
-                        class="btn btn--sm btn--ghost"
-                        disabled={inUse(w.id) || wf.length <= 2}
-                        title={inUse(w.id) ? t('workflow.inUse') : ''}
-                        onClick={() => save(wf.filter((x) => x.id !== w.id))}
-                      >
-                        {t('action.remove')}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </td>
+      <div class="scroll-x">
+        <table class="simple-table">
+          <thead>
+            <tr>
+              <th>{t('workflow.name')}</th>
+              <th>{t('workflow.category')}</th>
+              <th>{t('workflow.wip')}</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {wf.map((w, i) => (
+              <tr key={w.id}>
+                <td>
+                  <input
+                    value={w.name}
+                    disabled={!lead}
+                    aria-label={t('workflow.name')}
+                    onChange={(e) =>
+                      save(
+                        wf.map((x) =>
+                          x.id === w.id
+                            ? { ...x, name: (e.target as HTMLInputElement).value.slice(0, 40) || x.name }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                </td>
+                <td>
+                  <select
+                    value={w.category}
+                    disabled={!lead}
+                    aria-label={t('workflow.category')}
+                    onChange={(e) =>
+                      save(
+                        wf.map((x) =>
+                          x.id === w.id
+                            ? { ...x, category: (e.target as HTMLSelectElement).value as StatusCategory }
+                            : x,
+                        ),
+                      )
+                    }
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {t(`category.${c}`)}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    min="0"
+                    style={{ width: '4.5rem' }}
+                    disabled={!lead}
+                    value={w.wipLimit ?? ''}
+                    aria-label={t('workflow.wip')}
+                    onChange={(e) => {
+                      const v = Number((e.target as HTMLInputElement).value);
+                      save(wf.map((x) => (x.id === w.id ? { ...x, wipLimit: v > 0 ? v : undefined } : x)));
+                    }}
+                  />
+                </td>
+                <td class="td-actions">
+                  <div class="row">
+                    {lead && (
+                      <>
+                        <button
+                          class="icon-btn icon-btn--sm"
+                          disabled={i === 0}
+                          onClick={() => move(i, -1)}
+                          aria-label={t('action.up')}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          class="icon-btn icon-btn--sm"
+                          disabled={i === wf.length - 1}
+                          onClick={() => move(i, 1)}
+                          aria-label={t('action.down')}
+                        >
+                          ↓
+                        </button>
+                        <button
+                          class="btn btn--sm btn--ghost"
+                          disabled={inUse(w.id) || wf.length <= 2}
+                          title={inUse(w.id) ? t('workflow.inUse') : ''}
+                          onClick={() => save(wf.filter((x) => x.id !== w.id))}
+                        >
+                          {t('action.remove')}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {lead && (
         <button
           class="btn"

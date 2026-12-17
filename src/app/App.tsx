@@ -84,7 +84,7 @@ function Shell() {
         setPalette((p) => !p);
         return;
       }
-      if (document.querySelector('.modal-backdrop')) return;
+      if (document.querySelector('.modal-backdrop:not(.is-closing)')) return;
       if (isTyping(e)) return;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();

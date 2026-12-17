@@ -116,22 +116,25 @@ function SprintCard({ sprint: s, lead, others }: { sprint: Sprint; lead: boolean
   const elapsed = Math.min(100, Math.max(0, ((Date.now() - s.startAt) / (s.endAt - s.startAt)) * 100));
   return (
     <section class={`panel sprint sprint--${s.state}`}>
-      <header class="row">
-        <h2>{s.name}</h2>
-        <span class={`badge badge--${s.state}`}>{t(`sprint.state.${s.state}`)}</span>
-        <span class="muted small">
-          {fmtDate(s.startAt)} – {fmtDate(s.endAt)}
-        </span>
-        <span class="row__spacer" />
-        <a
-          class="btn btn--sm btn--ghost"
-          href={`#/analytics?project=${s.projectId}&sprint=${s.id}&period=all`}
-        >
-          {t('chart.burndown')}
-        </a>
-        <a class="btn btn--sm btn--ghost" href={`#/p/${s.projectId}/board?sprint=${s.id}`}>
-          {t('view.board')}
-        </a>
+      <header class="sprint__head">
+        <div class="sprint__title">
+          <h2>{s.name}</h2>
+          <span class={`badge badge--${s.state}`}>{t(`sprint.state.${s.state}`)}</span>
+          <span class="muted small sprint__dates">
+            {fmtDate(s.startAt)} – {fmtDate(s.endAt)}
+          </span>
+        </div>
+        <div class="sprint__links">
+          <a
+            class="btn btn--sm btn--ghost"
+            href={`#/analytics?project=${s.projectId}&sprint=${s.id}&period=all`}
+          >
+            {t('chart.burndown')}
+          </a>
+          <a class="btn btn--sm btn--ghost" href={`#/p/${s.projectId}/board?sprint=${s.id}`}>
+            {t('view.board')}
+          </a>
+        </div>
       </header>
       <p>
         {t('sprint.progress', {
