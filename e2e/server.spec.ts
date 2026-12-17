@@ -44,20 +44,22 @@ test('Admin створює сервер, видає доступ; учасниц
   await expect(admin.getByText('Підключено до сервера')).toBeVisible();
   await expect(admin.getByText('Синхронізовано')).toBeVisible();
 
-  // Доступ для Анни: тимчасовий пароль
+  // Паролі видно Admin у колонці «Пароль»: свій (заданий при створенні) і створений для Анни
   await admin.goto('./#/settings/members');
+  await expect(admin.locator('tr', { hasText: `@oleh${uniq}` }).locator('code.pw')).toHaveText(
+    'admin-password-1',
+  );
   const row = admin.locator('tr', { hasText: `@anna${uniq}` }).last();
-  await row.getByRole('button', { name: 'Створити доступ' }).click();
-  const temp = (await admin.locator('code.big').textContent())!.trim();
-  expect(temp).toMatch(/^[a-z0-9]{5}-[a-z0-9]{5}$/);
-  await expect(row).toContainText('тимчасовий пароль');
+  await row.getByRole('button', { name: 'Створити пароль' }).click();
+  await expect(row.locator('code.pw')).toHaveText(/^[a-z0-9]{5}-[a-z0-9]{5}$/);
+  const temp = (await row.locator('code.pw').textContent())!.trim();
 
-  // Нова людина: лише імʼя — логін і тимчасовий пароль створюються самі
+  // Нова людина: лише імʼя — логін і пароль створюються самі й одразу видно в таблиці
   await admin.getByLabel('Імʼя', { exact: true }).fill('Петро');
   await admin.getByRole('button', { name: 'Додати учасника' }).click();
-  await expect(admin.getByText('Тимчасовий пароль для @petro:')).toBeVisible();
-  await expect(admin.locator('code.big')).not.toHaveText(temp);
-  await expect(admin.locator('tr', { hasText: '@petro' }).last()).toContainText('тимчасовий пароль');
+  await expect(admin.locator('tr', { hasText: '@petro' }).last().locator('code.pw')).toHaveText(
+    /^[a-z0-9]{5}-[a-z0-9]{5}$/,
+  );
 
   // Анна на іншому «пристрої»: лише логін і пароль
   const ctx = await browser.newContext();
@@ -71,11 +73,7 @@ test('Admin створює сервер, видає доступ; учасниц
   await expect(anna.getByRole('alert')).toContainText('Невірний логін або пароль');
   await anna.getByLabel('Пароль').fill(temp);
   await anna.getByRole('button', { name: 'Увійти' }).click();
-  // Тимчасовий пароль → спершу свій
-  await expect(anna.getByRole('heading', { name: 'Задайте свій пароль' })).toBeVisible();
-  await anna.getByLabel('Новий пароль (щонайменше 8 символів)').fill('anna-password-1');
-  await anna.getByLabel('Повторіть пароль').fill('anna-password-1');
-  await anna.getByRole('button', { name: 'Зберегти пароль' }).click();
+  // Пароль постійний — одразу в застосунок, без примусової зміни
   await anna.locator('.sidebar').getByRole('link', { name: 'Дошка', exact: true }).click();
   await expect(anna.locator('.card', { hasText: 'Звіт за місяць' })).toBeVisible();
 

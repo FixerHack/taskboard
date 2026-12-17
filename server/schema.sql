@@ -6,7 +6,9 @@ CREATE TABLE IF NOT EXISTS users (
   admin INTEGER NOT NULL DEFAULT 0,
   must_change INTEGER NOT NULL DEFAULT 1,
   created INTEGER NOT NULL,
-  last_seen INTEGER
+  last_seen INTEGER,
+  -- Пароль, який бачить Admin у «Учасники» (за рішенням команди; див. docs/DECISIONS.md)
+  password TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
   hash TEXT PRIMARY KEY,

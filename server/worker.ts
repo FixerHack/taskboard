@@ -13,7 +13,7 @@
 //   POST /sync      {events,since}     — відправити свої події й отримати нові з номером > since
 //   POST /snapshot  {rows}             — рядки аркуша «Задачі» (копія в Google Таблицю)
 //   GET  /accounts                     — (Admin) список акаунтів
-//   POST /accounts  {login,key,admin?} — (Admin) створити акаунт або скинути пароль
+//   POST /accounts  {login,key,admin?,password?,temporary?} — (Admin) створити акаунт або задати пароль
 //   DELETE /accounts/<login>           — (Admin) видалити акаунт
 
 export interface D1Result<T> {
@@ -55,7 +55,7 @@ const MIRROR_BATCH = 2000;
 const MAX_WAIT_S = 20;
 
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS users (login TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0, must_change INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, last_seen INTEGER);
+CREATE TABLE IF NOT EXISTS users (login TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0, must_change INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, last_seen INTEGER, password TEXT);
 CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, login TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_login ON sessions(login);
 CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, actor TEXT NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, body TEXT NOT NULL);
@@ -67,6 +67,12 @@ async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   // D1 exec виконує запити, розділені новими рядками (кожен — в одному рядку)
   await db.exec(SCHEMA.trim());
+  // Пароль, який бачить Admin (додано пізніше — для старих баз додаємо стовпець)
+  try {
+    await db.exec('ALTER TABLE users ADD COLUMN password TEXT');
+  } catch {
+    // стовпець уже є
+  }
   schemaReady = true;
 }
 /** Для тестів: нова база — нова перевірка схеми. */
@@ -185,6 +191,13 @@ function credentials(b: { login?: unknown; key?: unknown }): { login: string; ke
   return { login, key };
 }
 
+/** Пароль, який показується Admin у списку учасників (необовʼязковий). */
+function visiblePassword(b: { password?: unknown }): string | null {
+  return typeof b.password === 'string' && b.password.length > 0 && b.password.length <= 200
+    ? b.password
+    : null;
+}
+
 async function userCount(env: Env): Promise<number> {
   return (await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>())?.n ?? 0;
 }
@@ -199,13 +212,14 @@ async function setPassword(env: Env, login: string, key: string): Promise<D1Stat
 }
 
 async function setup(req: Request, env: Env): Promise<Response> {
-  const { login, key } = credentials(await body(req));
+  const b = await body<{ login?: unknown; key?: unknown; password?: unknown }>(req);
+  const { login, key } = credentials(b);
   if ((await userCount(env)) > 0) throw new HttpError(409, 'already-set-up');
   const salt = randomHex(16);
   await env.DB.prepare(
-    'INSERT INTO users (login, salt, hash, admin, must_change, created) VALUES (?, ?, ?, 1, 0, ?)',
+    'INSERT INTO users (login, salt, hash, admin, must_change, created, password) VALUES (?, ?, ?, 1, 0, ?, ?)',
   )
-    .bind(login, salt, await sha256(salt + key), Date.now())
+    .bind(login, salt, await sha256(salt + key), Date.now(), visiblePassword(b))
     .run();
   return json({ token: await newSession(env, login), login, admin: true, mustChange: false }, req, env);
 }
@@ -240,11 +254,14 @@ async function login(req: Request, env: Env): Promise<Response> {
 }
 
 async function changePassword(req: Request, env: Env, s: Session): Promise<Response> {
-  const b = await body<{ key?: unknown }>(req);
+  const b = await body<{ key?: unknown; password?: unknown }>(req);
   const { key } = credentials({ login: s.login, key: b.key });
   await env.DB.batch([
     await setPassword(env, s.login, key),
-    env.DB.prepare('UPDATE users SET must_change = 0 WHERE login = ?').bind(s.login),
+    env.DB.prepare('UPDATE users SET must_change = 0, password = ? WHERE login = ?').bind(
+      visiblePassword(b),
+      s.login,
+    ),
     env.DB.prepare('DELETE FROM sessions WHERE login = ?').bind(s.login),
   ]);
   return json({ token: await newSession(env, s.login), mustChange: false }, req, env);
@@ -342,9 +359,10 @@ async function accounts(req: Request, env: Env, s: Session, path: string): Promi
   if (req.method === 'GET') {
     const rows = (
       await env.DB.prepare(
-        'SELECT login, admin, must_change, created, last_seen FROM users ORDER BY login',
+        'SELECT login, admin, must_change, created, last_seen, password FROM users ORDER BY login',
       ).all<{
         login: string;
+        password: string | null;
         admin: number;
         must_change: number;
         created: number;
@@ -358,15 +376,25 @@ async function accounts(req: Request, env: Env, s: Session, path: string): Promi
         mustChange: !!r.must_change,
         created: r.created,
         lastSeen: r.last_seen,
+        password: r.password,
       })),
       req,
       env,
     );
   }
   if (req.method === 'POST') {
-    const b = await body<{ login?: unknown; key?: unknown; admin?: unknown }>(req);
+    const b = await body<{
+      login?: unknown;
+      key?: unknown;
+      admin?: unknown;
+      password?: unknown;
+      temporary?: unknown;
+    }>(req);
     const { login, key } = credentials(b);
     const admin = b.admin === true ? 1 : 0;
+    // Пароль від Admin — постійний (людина може змінити сама), якщо не попросили тимчасовий
+    const mustChange = b.temporary === true ? 1 : 0;
+    const shown = visiblePassword(b);
     const exists = await env.DB.prepare('SELECT admin FROM users WHERE login = ?')
       .bind(login)
       .first<{ admin: number }>();
@@ -374,19 +402,19 @@ async function accounts(req: Request, env: Env, s: Session, path: string): Promi
     const hash = await sha256(salt + key);
     if (exists) {
       if (login === s.login) throw new HttpError(400, 'use-password-change');
-      // Скидання пароля: тимчасовий пароль, усі сесії людини закриваються
+      // Новий пароль: усі сесії людини закриваються
       await env.DB.batch([
         env.DB.prepare(
-          'UPDATE users SET salt = ?, hash = ?, must_change = 1, admin = ? WHERE login = ?',
-        ).bind(salt, hash, admin, login),
+          'UPDATE users SET salt = ?, hash = ?, must_change = ?, admin = ?, password = ? WHERE login = ?',
+        ).bind(salt, hash, mustChange, admin, shown, login),
         env.DB.prepare('DELETE FROM sessions WHERE login = ?').bind(login),
         env.DB.prepare('DELETE FROM attempts WHERE login = ?').bind(login),
       ]);
     } else {
       await env.DB.prepare(
-        'INSERT INTO users (login, salt, hash, admin, must_change, created) VALUES (?, ?, ?, ?, 1, ?)',
+        'INSERT INTO users (login, salt, hash, admin, must_change, created, password) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
-        .bind(login, salt, hash, admin, Date.now())
+        .bind(login, salt, hash, admin, mustChange, Date.now(), shown)
         .run();
     }
     return json({ ok: true, created: !exists }, req, env);

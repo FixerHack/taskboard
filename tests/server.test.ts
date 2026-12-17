@@ -94,13 +94,29 @@ describe('TaskBoard server (Worker + D1)', () => {
     expect((await call('/login', { login: 'lead', key: key('a') })).status).toBe(429);
   });
 
-  it('accounts: admin creates a member who must change the temporary password', async () => {
-    const admin = (await call('/setup', { login: 'lead', key: key('a') })).body.token as string;
-    expect((await call('/accounts', { login: 'ann', key: key('1') }, admin)).body.created).toBe(true);
+  it('accounts: admin creates a member with a permanent password the Admin can see', async () => {
+    const admin = (await call('/setup', { login: 'lead', key: key('a'), password: 'lead-pass' })).body
+      .token as string;
+    expect(
+      (await call('/accounts', { login: 'ann', key: key('1'), password: 'ann-pass' }, admin)).body.created,
+    ).toBe(true);
     const ann = await call('/login', { login: 'ann', key: key('1') });
-    expect(ann.body).toMatchObject({ login: 'ann', admin: false, mustChange: true });
+    expect(ann.body).toMatchObject({ login: 'ann', admin: false, mustChange: false });
+    // Лише Admin бачить паролі
+    const shown = (await call('/accounts', undefined, admin)).body as unknown as {
+      login: string;
+      password: string;
+    }[];
+    expect(shown.map((x) => [x.login, x.password])).toEqual([
+      ['ann', 'ann-pass'],
+      ['lead', 'lead-pass'],
+    ]);
+    // Тимчасовий пароль — лише на прохання
+    await call('/accounts', { login: 'bob', key: key('b'), temporary: true }, admin);
+    expect((await call('/login', { login: 'bob', key: key('b') })).body.mustChange).toBe(true);
+    await call('/accounts/bob', undefined, admin, 'DELETE');
     expect((await call('/accounts', undefined, ann.body.token)).status).toBe(403);
-    const changed = await call('/password', { key: key('2') }, ann.body.token);
+    const changed = await call('/password', { key: key('2'), password: 'ann-own' }, ann.body.token);
     expect(changed.body.mustChange).toBe(false);
     // Стара сесія закрита, нова працює; старий пароль більше не підходить
     expect((await call('/sync', { events: [], since: 0 }, ann.body.token)).status).toBe(401);
@@ -109,8 +125,12 @@ describe('TaskBoard server (Worker + D1)', () => {
     // Скидання пароля адміном закриває всі сесії людини
     await call('/accounts', { login: 'ann', key: key('3') }, admin);
     expect((await call('/sync', { events: [], since: 0 }, changed.body.token)).status).toBe(401);
-    const list = (await call('/accounts', undefined, admin)).body as unknown as { login: string }[];
+    const list = (await call('/accounts', undefined, admin)).body as unknown as {
+      login: string;
+      password: string | null;
+    }[];
     expect(list.map((x) => x.login)).toEqual(['ann', 'lead']);
+    expect(list[0]!.password).toBeNull();
     expect((await call('/accounts/ann', undefined, admin, 'DELETE')).status).toBe(200);
     expect((await call('/login', { login: 'ann', key: key('3') })).status).toBe(401);
     expect((await call('/accounts/lead', undefined, admin, 'DELETE')).status).toBe(400);
@@ -249,8 +269,10 @@ describe('client ↔ server', () => {
     const annApi = new ServerApi(URL_, null, viaWorker, 1000);
     await expect(annApi.signIn('ann', 'wrong-pass')).rejects.toThrow('wrong-password');
     const r = await annApi.signIn('ann', 'temp-pass-1');
-    expect(r.mustChange).toBe(true);
+    expect(r.mustChange).toBe(false);
+    expect((await adminApi.accounts()).find((x) => x.login === 'ann')?.password).toBe('temp-pass-1');
     const m2 = new SyncManager(s2, db2, viaWorker);
+    // Обовʼязкова зміна пароля (якщо Admin видав тимчасовий) усе ще працює
     await m2.connectServer({ url: URL_, login: 'ann', token: r.token, admin: false, mustChange: true });
     m2.stop();
     expect(s2.state.sync.mustChangePassword).toBe(true);

@@ -1,14 +1,13 @@
-// Доступ до сервера TaskBoard (для Admin): у кого є акаунт, тимчасові паролі, скидання, видалення.
+// Паролі учасників на сервері TaskBoard (бачить лише Admin): колонка «Пароль» у «Учасники».
 import { useEffect, useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
 import { services } from '../../app/services';
-import { fmtRelative } from '../../app/format';
-import { activeMembers } from '../../app/selectors';
 import type { Account } from '../../sync/server';
+import type { Member } from '../../domain/types';
 import { t } from '../../i18n';
 import { syncErrorText } from './SyncSetup';
 
-/** Тимчасовий пароль, який легко продиктувати: без схожих символів (0/O, 1/l). */
+/** Пароль, який легко продиктувати: без схожих символів (0/O, 1/l). */
 export function tempPassword(): string {
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
   const b = new Uint8Array(10);
@@ -17,156 +16,96 @@ export function tempPassword(): string {
   return `${s.slice(0, 5)}-${s.slice(5)}`;
 }
 
-export type Issued = { login: string; password: string };
-
-/** Доступ до сервера: чи може поточна людина видавати доступи (Admin, підключений до сервера). */
+/** Чи може поточна людина керувати доступами (Admin, підключений до сервера). */
 export function useServerAdmin(): boolean {
   const sync = useApp((s) => s.sync);
   const cfg = services.sync?.config;
   return cfg?.kind === 'server' && cfg.admin && !!services.sync?.serverApi() && sync.status !== 'auth';
 }
 
-/** Створює доступ: заданий пароль або згенерований тимчасовий. Людина змінить його при першому вході. */
-export async function issueAccess(login: string, admin: boolean, password = ''): Promise<Issued> {
+/** Задає пароль (свій або згенерований) — постійний; людина може змінити його сама. */
+export async function issueAccess(login: string, admin: boolean, password = ''): Promise<string> {
   const pw = password || tempPassword();
   await services.sync!.serverApi()!.setAccount(login, pw, admin);
-  return { login, password: pw };
+  return pw;
 }
 
-export function AccessPanel({
-  issued,
-  onIssued,
-  version = 0,
+/** Акаунти на сервері; version — щоб перечитати після змін. */
+export function useAccounts(enabled: boolean, version: number) {
+  const [accounts, setAccounts] = useState<Map<string, Account> | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    void services.sync
+      ?.serverApi()
+      ?.accounts()
+      .then((list) => alive && setAccounts(new Map(list.map((a) => [a.login, a]))))
+      .catch(() => alive && setAccounts(new Map()));
+    return () => {
+      alive = false;
+    };
+  }, [enabled, version, tick]);
+  return { accounts, reload: () => setTick((x) => x + 1) };
+}
+
+export function PasswordCell({
+  member,
+  account,
+  loaded,
+  onChanged,
 }: {
-  issued: Issued | null;
-  onIssued: (x: Issued) => void;
-  version?: number;
+  member: Member;
+  account: Account | undefined;
+  loaded: boolean;
+  onChanged: () => void;
 }) {
   const store = useStore();
-  const data = useApp((s) => s.data);
+  const [busy, setBusy] = useState(false);
   const cfg = services.sync?.config;
-  const api = services.sync?.serverApi();
-  const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [error, setError] = useState('');
-  const enabled = useServerAdmin();
+  const self = cfg?.kind === 'server' && member.userId === cfg.login;
+  if (!loaded) return <span class="muted">…</span>;
 
-  const reload = () =>
-    api
-      ?.accounts()
-      .then(setAccounts)
-      .catch((e) => setError(syncErrorText(e)));
-  useEffect(() => {
-    if (enabled) void reload();
-  }, [enabled, version]);
-  if (!enabled || cfg?.kind !== 'server') return null;
-
-  const byLogin = new Map((accounts ?? []).map((a) => [a.login, a]));
-  const issue = async (login: string, admin: boolean) => {
-    setError('');
+  const regenerate = async () => {
+    if (account && !confirm(t('access.confirmReset', { name: member.name }))) return;
+    setBusy(true);
     try {
-      onIssued(await issueAccess(login, admin));
-      await reload();
+      await issueAccess(member.userId, member.role === 'admin');
+      onChanged();
     } catch (e) {
-      setError(syncErrorText(e));
+      store.toast(syncErrorText(e), 'error');
+    } finally {
+      setBusy(false);
     }
   };
+  const copy = (password: string) =>
+    void navigator.clipboard
+      ?.writeText(t('access.message', { login: member.userId, password, url: location.href.split('#')[0]! }))
+      .then(() => store.toast(t('access.copied')));
 
   return (
-    <section class="panel">
-      <h3 class="section-title">{t('access.title')}</h3>
-      <p class="muted small">{t('access.hint')}</p>
-      {issued && (
-        <div class="panel" role="status">
-          <p>{t('access.issued', { login: issued.login })}</p>
-          <p>
-            <code class="big">{issued.password}</code>{' '}
-            <button
-              class="btn btn--sm"
-              onClick={() =>
-                void navigator.clipboard
-                  ?.writeText(
-                    t('access.message', {
-                      login: issued.login,
-                      password: issued.password,
-                      url: location.href.split('#')[0]!,
-                    }),
-                  )
-                  .then(() => store.toast(t('access.copied')))
-              }
-            >
-              {t('access.copyMessage')}
-            </button>
-          </p>
-          <p class="muted small">{t('access.issuedHint')}</p>
-        </div>
+    <span class="row nowrap">
+      {account?.password ? (
+        <>
+          <code class="pw">{account.password}</code>
+          <button
+            class="btn btn--sm btn--ghost"
+            title={t('access.copyMessage')}
+            onClick={() => copy(account.password!)}
+          >
+            {t('access.copy')}
+          </button>
+        </>
+      ) : (
+        <span class="muted">{account ? t('access.hidden') : t('access.none')}</span>
       )}
-      <div class="scroll-x">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>{t('member.name')}</th>
-              <th>{t('access.status')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {activeMembers(data).map((m) => {
-              const acc = byLogin.get(m.userId);
-              const self = m.userId === cfg.login;
-              return (
-                <tr key={m.userId}>
-                  <td>
-                    {m.name} <span class="muted">@{m.userId}</span>
-                  </td>
-                  <td>
-                    {!accounts
-                      ? '…'
-                      : !acc
-                        ? t('access.none')
-                        : acc.mustChange
-                          ? t('access.temporary')
-                          : acc.lastSeen
-                            ? t('access.active', { when: fmtRelative(acc.lastSeen) })
-                            : t('access.ready')}
-                  </td>
-                  <td class="td-actions">
-                    {!self && accounts && (
-                      <div class="row">
-                        <button
-                          class="btn btn--sm"
-                          onClick={() =>
-                            (!acc || confirm(t('access.confirmReset', { name: m.name }))) &&
-                            void issue(m.userId, m.role === 'admin')
-                          }
-                        >
-                          {acc ? t('access.reset') : t('access.create')}
-                        </button>
-                        {acc && (
-                          <button
-                            class="btn btn--sm btn--ghost"
-                            onClick={async () => {
-                              if (!confirm(t('access.confirmRevoke', { name: m.name }))) return;
-                              await api!.deleteAccount(m.userId).catch((e) => setError(syncErrorText(e)));
-                              await reload();
-                            }}
-                          >
-                            {t('access.revoke')}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {error && (
-        <p class="text-danger" role="alert">
-          {error}
-        </p>
+      {self ? (
+        !account?.password && <span class="muted small">{t('access.selfHint')}</span>
+      ) : (
+        <button class="btn btn--sm btn--ghost" disabled={busy} onClick={regenerate}>
+          {account ? t('access.reset') : t('access.create')}
+        </button>
       )}
-    </section>
+    </span>
   );
 }

@@ -11,7 +11,7 @@ import type { StatusCategory, WorkflowStatus } from '../../domain/types';
 import { getLang, setLang, t, type Lang } from '../../i18n';
 import { Avatar } from '../../ui/Avatar';
 import { SyncSetup, syncErrorText } from './SyncSetup';
-import { AccessPanel, issueAccess, useServerAdmin, type Issued } from './AccessPanel';
+import { PasswordCell, issueAccess, useAccounts, useServerAdmin } from './AccessPanel';
 import { services } from '../../app/services';
 import { exportCsv, exportJson, importFile } from './dataTransfer';
 import { EstimateInput, LabelsInput } from '../task-card/TaskModal';
@@ -225,8 +225,8 @@ function Members() {
   const adminCount = members.filter((m) => m.role === 'admin').length;
   const [f, setF] = useState({ name: '', login: '', password: '', role: 'member' as Role });
   const serverAdmin = useServerAdmin();
-  const [issued, setIssued] = useState<Issued | null>(null);
   const [accessVersion, setAccessVersion] = useState(0);
+  const { accounts, reload: reloadAccounts } = useAccounts(serverAdmin, accessVersion);
   const privileged = (m: Member) => isManagerRole(m.role);
   /** Хто що може редагувати — дзеркало authorize(), щоб не показувати заборонені дії. */
   const canEdit = (m: Member) => admin || (lead && (!privileged(m) || m.userId === me));
@@ -259,6 +259,7 @@ function Members() {
               <th>{t('member.role')}</th>
               <th>{t('member.capacity')}</th>
               <th>{t('member.color')}</th>
+              {serverAdmin && <th>{t('sync.srv.password')}</th>}
               <th />
             </tr>
           </thead>
@@ -309,6 +310,16 @@ function Members() {
                     onChange={(e) => upd(m.userId, { color: (e.target as HTMLInputElement).value })}
                   />
                 </td>
+                {serverAdmin && (
+                  <td>
+                    <PasswordCell
+                      member={m}
+                      account={accounts?.get(m.userId)}
+                      loaded={!!accounts}
+                      onChanged={reloadAccounts}
+                    />
+                  </td>
+                )}
                 <td>
                   {canRemove(m) && (
                     <button
@@ -349,7 +360,7 @@ function Members() {
             // Підключені до сервера: доступ створюється одразу (пароль — свій або згенерований)
             if (!serverAdmin) return;
             try {
-              setIssued(await issueAccess(userId, f.role === 'admin', f.password));
+              await issueAccess(userId, f.role === 'admin', f.password);
               setAccessVersion((v) => v + 1);
             } catch (err) {
               store.toast(syncErrorText(err), 'error');
@@ -390,7 +401,6 @@ function Members() {
           <button class="btn btn--primary">{t('member.add')}</button>
         </form>
       )}
-      <AccessPanel issued={issued} onIssued={setIssued} version={accessVersion} />
     </section>
   );
 }

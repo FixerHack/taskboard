@@ -22,6 +22,8 @@ export interface Account {
   mustChange: boolean;
   created: number;
   lastSeen: number | null;
+  /** Пароль, який бачить Admin (null — людина ще не має видимого пароля). */
+  password: string | null;
 }
 
 const PBKDF2_ITERATIONS = 600_000;
@@ -115,14 +117,20 @@ export class ServerApi {
   ): Promise<{ token: string; login: string; admin: boolean; mustChange: boolean }> {
     const r = await this.req<{ token: string; login: string; admin: boolean; mustChange: boolean }>(
       first ? '/setup' : '/login',
-      { login, key: await this.key(login, password) },
+      // Сам пароль надсилаємо лише при створенні акаунта Admin (щоб показати його в «Учасники»)
+      first
+        ? { login, key: await this.key(login, password), password }
+        : { login, key: await this.key(login, password) },
     );
     this.token = r.token;
     return r;
   }
 
   async changePassword(login: string, password: string): Promise<string> {
-    const r = await this.req<{ token: string }>('/password', { key: await this.key(login, password) });
+    const r = await this.req<{ token: string }>('/password', {
+      key: await this.key(login, password),
+      password,
+    });
     this.token = r.token;
     return r.token;
   }
@@ -132,7 +140,7 @@ export class ServerApi {
   }
 
   async setAccount(login: string, password: string, admin = false): Promise<{ created: boolean }> {
-    return this.req('/accounts', { login, key: await this.key(login, password), admin });
+    return this.req('/accounts', { login, key: await this.key(login, password), admin, password });
   }
 
   deleteAccount(login: string): Promise<unknown> {

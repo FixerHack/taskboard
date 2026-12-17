@@ -166,10 +166,12 @@ kbd {
   text-decoration: line-through;
   color: var(--text-2);
 }
-code.big {
-  font-size: 1.25em;
-  letter-spacing: 0.05em;
+code.pw {
   user-select: all;
+  white-space: nowrap;
+}
+.row.nowrap {
+  flex-wrap: nowrap;
 }
 .text-warn {
   color: var(--warn);
