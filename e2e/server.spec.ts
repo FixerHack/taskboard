@@ -52,6 +52,13 @@ test('Admin створює сервер, видає доступ; учасниц
   expect(temp).toMatch(/^[a-z0-9]{5}-[a-z0-9]{5}$/);
   await expect(row).toContainText('тимчасовий пароль');
 
+  // Нова людина: лише імʼя — логін і тимчасовий пароль створюються самі
+  await admin.getByLabel('Імʼя', { exact: true }).fill('Петро');
+  await admin.getByRole('button', { name: 'Додати учасника' }).click();
+  await expect(admin.getByText('Тимчасовий пароль для @petro:')).toBeVisible();
+  await expect(admin.locator('code.big')).not.toHaveText(temp);
+  await expect(admin.locator('tr', { hasText: '@petro' }).last()).toContainText('тимчасовий пароль');
+
   // Анна на іншому «пристрої»: лише логін і пароль
   const ctx = await browser.newContext();
   const anna = await ctx.newPage();

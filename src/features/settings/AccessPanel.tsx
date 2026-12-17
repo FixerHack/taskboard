@@ -17,16 +17,38 @@ export function tempPassword(): string {
   return `${s.slice(0, 5)}-${s.slice(5)}`;
 }
 
-export function AccessPanel() {
+export type Issued = { login: string; password: string };
+
+/** Доступ до сервера: чи може поточна людина видавати доступи (Admin, підключений до сервера). */
+export function useServerAdmin(): boolean {
+  const sync = useApp((s) => s.sync);
+  const cfg = services.sync?.config;
+  return cfg?.kind === 'server' && cfg.admin && !!services.sync?.serverApi() && sync.status !== 'auth';
+}
+
+/** Створює доступ: заданий пароль або згенерований тимчасовий. Людина змінить його при першому вході. */
+export async function issueAccess(login: string, admin: boolean, password = ''): Promise<Issued> {
+  const pw = password || tempPassword();
+  await services.sync!.serverApi()!.setAccount(login, pw, admin);
+  return { login, password: pw };
+}
+
+export function AccessPanel({
+  issued,
+  onIssued,
+  version = 0,
+}: {
+  issued: Issued | null;
+  onIssued: (x: Issued) => void;
+  version?: number;
+}) {
   const store = useStore();
   const data = useApp((s) => s.data);
-  const sync = useApp((s) => s.sync);
   const cfg = services.sync?.config;
   const api = services.sync?.serverApi();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [issued, setIssued] = useState<{ login: string; password: string } | null>(null);
   const [error, setError] = useState('');
-  const enabled = cfg?.kind === 'server' && cfg.admin && !!api && sync.status !== 'auth';
+  const enabled = useServerAdmin();
 
   const reload = () =>
     api
@@ -35,16 +57,14 @@ export function AccessPanel() {
       .catch((e) => setError(syncErrorText(e)));
   useEffect(() => {
     if (enabled) void reload();
-  }, [enabled]);
-  if (!enabled) return null;
+  }, [enabled, version]);
+  if (!enabled || cfg?.kind !== 'server') return null;
 
   const byLogin = new Map((accounts ?? []).map((a) => [a.login, a]));
   const issue = async (login: string, admin: boolean) => {
     setError('');
-    const password = tempPassword();
     try {
-      await api!.setAccount(login, password, admin);
-      setIssued({ login, password });
+      onIssued(await issueAccess(login, admin));
       await reload();
     } catch (e) {
       setError(syncErrorText(e));

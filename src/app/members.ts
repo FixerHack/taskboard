@@ -17,21 +17,21 @@ export function freeUserId(state: State, base: string): string {
 }
 
 /**
- * Додає учасника. Явно вказаний логін, що вже зайнятий, — помилка (повертає false і показує тост),
+ * Додає учасника й повертає його логін (або null). Явно вказаний логін, що вже зайнятий, — помилка (повертає false і показує тост),
  * а логін, згенерований з імені, отримує числовий суфікс.
  */
-export function addMember(store: Store, input: { name: string; login: string; role: Role }): boolean {
+export function addMember(store: Store, input: { name: string; login: string; role: Role }): string | null {
   const data = store.state.data;
   const team = data.team;
   const name = input.name.trim();
-  if (!team || !name) return false;
+  if (!team || !name) return null;
   const login = input.login.trim();
   let userId: string;
   if (login) {
     userId = slugify(login);
     if (team.members[userId]?.active) {
       store.toast(t('member.loginTaken', { login: userId }), 'error');
-      return false;
+      return null;
     }
   } else {
     userId = freeUserId(data, name);
@@ -47,5 +47,5 @@ export function addMember(store: Store, input: { name: string; login: string; ro
       color: MEMBER_COLORS[Object.keys(team.members).length % MEMBER_COLORS.length]!,
     },
   });
-  return applied.length > 0;
+  return applied.length > 0 ? userId : null;
 }

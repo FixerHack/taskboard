@@ -10,8 +10,8 @@ import { ulid } from '../../domain/ulid';
 import type { StatusCategory, WorkflowStatus } from '../../domain/types';
 import { getLang, setLang, t, type Lang } from '../../i18n';
 import { Avatar } from '../../ui/Avatar';
-import { SyncSetup } from './SyncSetup';
-import { AccessPanel } from './AccessPanel';
+import { SyncSetup, syncErrorText } from './SyncSetup';
+import { AccessPanel, issueAccess, useServerAdmin, type Issued } from './AccessPanel';
 import { services } from '../../app/services';
 import { exportCsv, exportJson, importFile } from './dataTransfer';
 import { EstimateInput, LabelsInput } from '../task-card/TaskModal';
@@ -223,7 +223,10 @@ function Members() {
   const members = activeMembers(data);
   const leadsFull = members.filter((m) => m.role === 'lead').length >= MAX_LEADS;
   const adminCount = members.filter((m) => m.role === 'admin').length;
-  const [f, setF] = useState({ name: '', login: '', role: 'member' as Role });
+  const [f, setF] = useState({ name: '', login: '', password: '', role: 'member' as Role });
+  const serverAdmin = useServerAdmin();
+  const [issued, setIssued] = useState<Issued | null>(null);
+  const [accessVersion, setAccessVersion] = useState(0);
   const privileged = (m: Member) => isManagerRole(m.role);
   /** Хто що може редагувати — дзеркало authorize(), щоб не показувати заборонені дії. */
   const canEdit = (m: Member) => admin || (lead && (!privileged(m) || m.userId === me));
@@ -335,11 +338,22 @@ function Members() {
       </div>
       {lead && (
         <form
-          class="form grid3"
-          onSubmit={(e) => {
+          class={serverAdmin ? 'form grid4' : 'form grid3'}
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (!addMember(store, { name: f.name, login: f.login, role: f.role })) return;
-            setF({ ...f, name: '', login: '' });
+            if (serverAdmin && f.password && f.password.length < 8)
+              return store.toast(t('sync.srv.shortPassword'), 'error');
+            const userId = addMember(store, { name: f.name, login: f.login, role: f.role });
+            if (!userId) return;
+            setF({ ...f, name: '', login: '', password: '' });
+            // Підключені до сервера: доступ створюється одразу (пароль — свій або згенерований)
+            if (!serverAdmin) return;
+            try {
+              setIssued(await issueAccess(userId, f.role === 'admin', f.password));
+              setAccessVersion((v) => v + 1);
+            } catch (err) {
+              store.toast(syncErrorText(err), 'error');
+            }
           }}
         >
           <input
@@ -355,6 +369,17 @@ function Members() {
             value={f.login}
             onInput={(e) => setF({ ...f, login: (e.target as HTMLInputElement).value })}
           />
+          {serverAdmin && (
+            <input
+              type="text"
+              autocomplete="off"
+              placeholder={t('member.passwordAuto')}
+              aria-label={t('sync.srv.password')}
+              title={t('member.passwordAutoHint')}
+              value={f.password}
+              onInput={(e) => setF({ ...f, password: (e.target as HTMLInputElement).value })}
+            />
+          )}
           <select
             value={f.role}
             aria-label={t('member.role')}
@@ -365,7 +390,7 @@ function Members() {
           <button class="btn btn--primary">{t('member.add')}</button>
         </form>
       )}
-      <AccessPanel />
+      <AccessPanel issued={issued} onIssued={setIssued} version={accessVersion} />
     </section>
   );
 }
