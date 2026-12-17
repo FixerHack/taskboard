@@ -183,7 +183,10 @@ function useTip() {
     <div
       class="tooltip"
       role="tooltip"
-      style={{ left: Math.min(tip.x + 12, (wrap.current?.clientWidth ?? 400) - 180), top: tip.y + 12 }}
+      style={{
+        left: `${Math.min(tip.x + 12, (wrap.current?.clientWidth ?? 400) - 180)}px`,
+        top: `${tip.y + 12}px`,
+      }}
     >
       {tip.content}
     </div>

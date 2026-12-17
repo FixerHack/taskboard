@@ -37,8 +37,8 @@ export function VirtualList<T>({
       role="rowgroup"
       aria-label={label}
     >
-      <div style={{ height: items.length * rowHeight, position: 'relative' }}>
-        <div style={{ position: 'absolute', top: start * rowHeight, left: 0, right: 0 }}>
+      <div style={{ height: `${items.length * rowHeight}px`, position: 'relative' }}>
+        <div style={{ position: 'absolute', top: `${start * rowHeight}px`, left: '0', right: '0' }}>
           {items.slice(start, end).map((item, i) => render(item, start + i))}
         </div>
       </div>

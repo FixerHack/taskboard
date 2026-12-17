@@ -14,7 +14,7 @@ export function Avatar({
     return (
       <span
         class="avatar avatar--empty"
-        style={{ width: size, height: size }}
+        style={{ width: `${size}px`, height: `${size}px` }}
         title={userId ?? ''}
         aria-label={userId ?? ''}
       >
@@ -25,7 +25,12 @@ export function Avatar({
   return (
     <span
       class="avatar"
-      style={{ width: size, height: size, background: member.color, fontSize: Math.round(size * 0.42) }}
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        background: member.color,
+        fontSize: `${Math.round(size * 0.42)}px`,
+      }}
       title={member.name}
       aria-label={member.name}
     >
