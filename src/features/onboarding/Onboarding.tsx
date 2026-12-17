@@ -8,7 +8,7 @@ import { slugify } from '../../app/format';
 import { activeMembers } from '../../app/selectors';
 import { createTaskDraft } from '../../app/actions';
 import { MEMBER_COLORS, firstStatusOf } from '../../domain/defaults';
-import { addMember } from '../../app/members';
+import { addMember, freeUserId } from '../../app/members';
 import { generateDemo } from '../../domain/demo';
 import { ulid } from '../../domain/ulid';
 import { t } from '../../i18n';
@@ -270,8 +270,9 @@ function Step2() {
           onInput={(e) => setName((e.target as HTMLInputElement).value)}
         />
         <input
-          placeholder={t('member.login')}
+          placeholder={name.trim() ? freeUserId(data, name) : t('member.login')}
           aria-label={t('member.login')}
+          title={t('onb.loginHint')}
           value={login}
           onInput={(e) => setLogin((e.target as HTMLInputElement).value)}
         />

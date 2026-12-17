@@ -15,6 +15,8 @@ async function setup(page: Page) {
   await page.getByLabel('Ваш логін').fill('oleh');
   await page.getByRole('button', { name: 'Створити команду' }).click();
   await page.getByLabel('Імʼя', { exact: true }).fill('Анна');
+  // Логін підказується з імені (транслітерація), як у першому кроці
+  await expect(page.getByLabel('Логін', { exact: true })).toHaveAttribute('placeholder', 'anna');
   await page.getByLabel('Логін', { exact: true }).fill('anna');
   await page.getByRole('button', { name: 'Додати' }).click();
   await page.getByRole('button', { name: 'Далі' }).click();
@@ -351,6 +353,11 @@ test('налаштування: команда, workflow, проєкти, шаб
   await page.goto('./#/settings/members');
   await page.locator('tr', { hasText: '@anna' }).getByLabel('Роль').selectOption('lead');
   await expect(page.locator('tr', { hasText: '@anna' }).getByLabel('Роль')).toHaveValue('lead');
+  // Підказка логіна з імені: зайнятий логін отримує суфікс
+  const memberForm = page.locator('form', { has: page.getByRole('button', { name: 'Додати учасника' }) });
+  await memberForm.getByLabel('Імʼя', { exact: true }).fill('Анна');
+  await expect(memberForm.getByLabel('Логін', { exact: true })).toHaveAttribute('placeholder', 'anna-2');
+  await memberForm.getByLabel('Імʼя', { exact: true }).fill('');
 
   // Профіль: ємність, мова, тема
   await page.goto('./#/settings/profile');

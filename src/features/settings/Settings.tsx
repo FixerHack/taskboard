@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
 import { activeMembers, projectList } from '../../app/selectors';
 import { slugify } from '../../app/format';
-import { addMember } from '../../app/members';
+import { addMember, freeUserId } from '../../app/members';
 import { isLead, isManagerRole } from '../../domain/permissions';
 import { MAX_LEADS, type Member, type Role } from '../../domain/types';
 import { ulid } from '../../domain/ulid';
@@ -349,8 +349,9 @@ function Members() {
             onInput={(e) => setF({ ...f, name: (e.target as HTMLInputElement).value })}
           />
           <input
-            placeholder={t('member.loginGh')}
+            placeholder={f.name.trim() ? freeUserId(data, f.name) : t('member.loginGh')}
             aria-label={t('member.login')}
+            title={t('onb.loginHint')}
             value={f.login}
             onInput={(e) => setF({ ...f, login: (e.target as HTMLInputElement).value })}
           />
