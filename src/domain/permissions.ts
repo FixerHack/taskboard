@@ -66,7 +66,12 @@ function authorizeTeam(state: State, e: AnyEvent, role: Role): string | null {
       if (!manager) return 'lead only';
       return !admin && PRIVILEGED.has(e.payload.role) ? 'only admin can grant lead or admin' : null;
     case 'team.member.update': {
-      if (!manager) return 'lead only';
+      if (!manager) {
+        // Учасник може змінити лише власні імʼя, колір і ємність — не роль.
+        const self = state.team!.members[e.payload.userId];
+        if (e.payload.userId !== e.actor || !self) return 'lead only';
+        return e.payload.role === undefined || e.payload.role === self.role ? null : 'lead only';
+      }
       if (admin) return null;
       const target = state.team!.members[e.payload.userId];
       if (!target) return null; // reducer поверне «member not found»

@@ -176,7 +176,7 @@ export function workload(s: State, f: Filter, now: number, periodDays: number | 
   const teamOpenHours = list.reduce((a, l) => a + l.openHours, 0);
   for (const l of list) {
     l.shareOfTeam = teamOpenHours ? (l.openHours / teamOpenHours) * 100 : 0;
-    l.utilization = l.capacity ? (l.openHours / l.capacity) * 100 : l.openHours > 0 ? Infinity : 0;
+    l.utilization = l.capacity ? (l.openHours / l.capacity) * 100 : 0; // 0 = ємність не вказана
   }
   // Нерівномірність рахуємо за завантаженням відносно ємності
   const utils = list.filter((l) => l.capacity > 0).map((l) => l.openHours / l.capacity);

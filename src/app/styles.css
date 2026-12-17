@@ -368,6 +368,7 @@ input[type='color'] {
 .grid4 > * {
   min-width: 0;
 }
+.grid2a > .btn,
 .grid3 > .btn,
 .grid4 > .btn {
   justify-content: center;
@@ -378,21 +379,14 @@ input[type='color'] {
 .grid4 select {
   width: 100%;
 }
-.suffix {
-  position: relative;
-  display: block;
+.grid2a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
 }
-.suffix > input {
-  padding-right: 64px;
-}
-.suffix__unit {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 0.8rem;
-  color: var(--text-2);
-  pointer-events: none;
+.grid2a > * {
+  min-width: 0;
 }
 .grid4 {
   display: grid;
@@ -1799,6 +1793,7 @@ path.clickable:hover {
     grid-template-columns: 1fr;
   }
   .grid2,
+  .grid2a,
   .grid3,
   .grid4 {
     grid-template-columns: 1fr;

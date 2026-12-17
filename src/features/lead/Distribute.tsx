@@ -155,8 +155,8 @@ export function Distribute() {
                 <div>
                   <strong>{m.name}</strong>
                   <div class="muted small">
-                    {t('distribute.tasks', { n: l.count })} · {fmtHours(l.hours)} /{' '}
-                    {fmtHours(m.capacityHoursPerWeek)}
+                    {t('distribute.tasks', { n: l.count })} · {fmtHours(l.hours)}
+                    {m.capacityHoursPerWeek > 0 && ` / ${fmtHours(m.capacityHoursPerWeek)}`}
                   </div>
                 </div>
               </header>

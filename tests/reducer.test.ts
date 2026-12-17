@@ -307,6 +307,19 @@ describe('replay', () => {
       expect(s.notifications.ann?.some((n) => n.kind === 'proposed')).toBe(true);
     });
 
+    it('a member may set their own capacity but not others or their role', () => {
+      const s = replay([
+        ...baseTeam(),
+        ev('team.member.update', 'ann', 'team1', { userId: 'ann', capacityHoursPerWeek: 25 }),
+        ev('team.member.update', 'ann', 'team1', { userId: 'bob', capacityHoursPerWeek: 5 }),
+        ev('team.member.update', 'ann', 'team1', { userId: 'ann', role: 'lead' }),
+      ]);
+      expect(s.team?.members.ann?.capacityHoursPerWeek).toBe(25);
+      expect(s.team?.members.bob?.capacityHoursPerWeek).toBe(20);
+      expect(s.team?.members.ann?.role).toBe('member');
+      expect(s.rejected.map((r) => r.reason)).toEqual(['lead only', 'lead only']);
+    });
+
     it('demoting a member to viewer unassigns their tasks', () => {
       const s = replay([
         ...baseTeam(),

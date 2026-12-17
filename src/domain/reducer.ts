@@ -106,7 +106,7 @@ function mutate(state: State, e: AnyEvent): string | null {
             name: e.payload.leadName,
             color: e.payload.color,
             role: 'admin', // творець команди — Admin (має й усі права Lead)
-            capacityHoursPerWeek: 40,
+            capacityHoursPerWeek: 0, // 0 = не вказано
             active: true,
           },
         },

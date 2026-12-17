@@ -204,7 +204,6 @@ function Step2() {
   const data = useApp((s) => s.data);
   const [name, setName] = useState('');
   const [login, setLogin] = useState('');
-  const [cap, setCap] = useState('40');
   const members = activeMembers(data);
   const add = (e: Event) => {
     e.preventDefault();
@@ -217,7 +216,7 @@ function Step2() {
         userId,
         name: name.trim(),
         role: 'member',
-        capacityHoursPerWeek: Math.max(0, Number(cap) || 0),
+        capacityHoursPerWeek: 0, // людина вкаже сама в профілі, якщо захоче
         color: MEMBER_COLORS[members.length % MEMBER_COLORS.length]!,
       },
     });
@@ -234,15 +233,11 @@ function Step2() {
             <span class="dot" style={{ background: m.color }} /> {m.name}{' '}
             <span class="muted">@{m.userId}</span>
             <span class="row__spacer" />
-            <span class="muted small">
-              {m.role === 'admin' || m.role === 'lead'
-                ? t(`role.${m.role}`)
-                : `${m.capacityHoursPerWeek} ${t('unit.hPerWeek')}`}
-            </span>
+            <span class="muted small">{t(`role.${m.role}`)}</span>
           </li>
         ))}
       </ul>
-      <form class="form grid3" onSubmit={add}>
+      <form class="form grid2a" onSubmit={add}>
         <input
           placeholder={t('member.name')}
           aria-label={t('member.name')}
@@ -255,18 +250,6 @@ function Step2() {
           value={login}
           onInput={(e) => setLogin((e.target as HTMLInputElement).value)}
         />
-        <label class="suffix" title={t('member.capacity')}>
-          <input
-            type="number"
-            min="0"
-            aria-label={t('member.capacity')}
-            value={cap}
-            onInput={(e) => setCap((e.target as HTMLInputElement).value)}
-          />
-          <span class="suffix__unit" aria-hidden="true">
-            {t('unit.hPerWeek')}
-          </span>
-        </label>
         <button class="btn">{t('action.add')}</button>
       </form>
       <div class="row row--end">

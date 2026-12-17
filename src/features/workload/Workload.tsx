@@ -79,17 +79,23 @@ export default function Workload() {
                     <Avatar member={m} /> {m.name}
                   </span>
                   <span class="muted small">
-                    {m.capacityHoursPerWeek} {t('unit.hPerWeek')}
+                    {m.capacityHoursPerWeek
+                      ? `${m.capacityHoursPerWeek} ${t('unit.hPerWeek')}`
+                      : t('member.capacityUnset')}
                   </span>
                 </th>
                 {cols.map((c, i) => {
                   const h = grid.g[m.userId]?.[i] ?? 0;
-                  const pct = m.capacityHoursPerWeek ? (h / m.capacityHoursPerWeek) * 100 : h > 0 ? 200 : 0;
+                  const pct = m.capacityHoursPerWeek ? (h / m.capacityHoursPerWeek) * 100 : 0;
                   return (
                     <td
                       key={c}
                       class={`wl wl--${h ? loadColor(pct) : 'empty'}`}
-                      title={`${Math.round(h * 10) / 10} / ${m.capacityHoursPerWeek} ${t('unit.h')}`}
+                      title={
+                        m.capacityHoursPerWeek
+                          ? `${Math.round(h * 10) / 10} / ${m.capacityHoursPerWeek} ${t('unit.h')}`
+                          : `${Math.round(h * 10) / 10} ${t('unit.h')}`
+                      }
                     >
                       <div class="wl__bar" style={{ height: `${Math.min(100, pct)}%` }} />
                       <span>{h ? Math.round(h * 10) / 10 : ''}</span>

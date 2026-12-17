@@ -77,6 +77,33 @@ function Profile() {
           <option value="en">English</option>
         </select>
       </label>
+      {m.role !== 'viewer' && (
+        <label class="field">
+          <span class="field__label">{t('member.capacity')}</span>
+          <input
+            type="number"
+            min="0"
+            max="168"
+            style={{ width: '8rem' }}
+            placeholder="—"
+            value={m.capacityHoursPerWeek || ''}
+            onChange={(e) =>
+              store.dispatch({
+                type: 'team.member.update',
+                entity: data.team!.id,
+                payload: {
+                  userId: me,
+                  capacityHoursPerWeek: Math.min(
+                    168,
+                    Math.max(0, Number((e.target as HTMLInputElement).value) || 0),
+                  ),
+                },
+              })
+            }
+          />
+          <span class="muted small">{t('settings.capacityHint')}</span>
+        </label>
+      )}
       {sync.status === 'local' && (
         <div class="field">
           <span class="field__label">{t('settings.switchUser')}</span>
@@ -194,7 +221,7 @@ function Members() {
   const members = activeMembers(data);
   const leadsFull = members.filter((m) => m.role === 'lead').length >= MAX_LEADS;
   const adminCount = members.filter((m) => m.role === 'admin').length;
-  const [f, setF] = useState({ name: '', login: '', cap: '40', role: 'member' as Role });
+  const [f, setF] = useState({ name: '', login: '', role: 'member' as Role });
   const privileged = (m: Member) => isManagerRole(m.role);
   /** Хто що може редагувати — дзеркало authorize(), щоб не показувати заборонені дії. */
   const canEdit = (m: Member) => admin || (lead && (!privileged(m) || m.userId === me));
@@ -257,7 +284,8 @@ function Members() {
                   min="0"
                   style={{ width: '5rem' }}
                   disabled={!canEdit(m)}
-                  value={m.capacityHoursPerWeek}
+                  value={m.capacityHoursPerWeek || ''}
+                  placeholder="—"
                   aria-label={t('member.capacity')}
                   onChange={(e) =>
                     upd(m.userId, {
@@ -298,7 +326,7 @@ function Members() {
       </table>
       {lead && (
         <form
-          class="form grid4"
+          class="form grid3"
           onSubmit={(e) => {
             e.preventDefault();
             if (!f.name.trim()) return;
@@ -309,7 +337,7 @@ function Members() {
                 userId: slugify(f.login || f.name),
                 name: f.name.trim(),
                 role: f.role,
-                capacityHoursPerWeek: Math.max(0, Number(f.cap) || 0),
+                capacityHoursPerWeek: 0,
                 color: MEMBER_COLORS[Object.keys(team.members).length % MEMBER_COLORS.length]!,
               },
             });
@@ -335,13 +363,6 @@ function Members() {
           >
             {roleOptions('member')}
           </select>
-          <input
-            type="number"
-            min="0"
-            aria-label={t('member.capacity')}
-            value={f.cap}
-            onInput={(e) => setF({ ...f, cap: (e.target as HTMLInputElement).value })}
-          />
           <button class="btn btn--primary">{t('member.add')}</button>
         </form>
       )}
