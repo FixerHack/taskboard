@@ -383,8 +383,10 @@ test('налаштування: команда, workflow, проєкти, шаб
   await page.getByLabel('Імпорт JSON').setInputFiles(path!);
   await expect(page.getByText(/Імпортовано подій/)).toBeVisible();
 
-  // Синхронізація: Google Таблиці за замовчуванням, перевірки без мережі; вкладка GitHub
+  // Синхронізація: за замовчуванням логін і пароль; вкладки Google Таблиці (перевірки без мережі) і GitHub
   await page.goto('./#/settings/sync');
+  await expect(page.getByRole('tab', { name: 'Логін і пароль' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Google Таблиці' }).click();
   await expect(page.getByRole('button', { name: 'Створити таблицю для команди' })).toBeVisible();
   await page.getByLabel('Посилання на наявну таблицю').fill('https://example.com/not-a-sheet');
   await page.getByLabel('Google OAuth Client ID').fill('123-abc.apps.googleusercontent.com');

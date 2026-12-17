@@ -20,6 +20,7 @@ import { Distribute } from '../features/lead/Distribute';
 import { Inbox } from '../features/inbox/Inbox';
 import { FilterBar } from '../features/list/FilterBar';
 import { SyncIndicator } from '../features/settings/SyncIndicator';
+import { PasswordForm } from '../features/settings/PasswordForm';
 import { toggleTheme, currentTheme } from './theme';
 
 /** Лінива загрузка важких маршрутів (окремі чанки). */
@@ -55,7 +56,20 @@ export function App() {
   const team = useApp((s) => s.data.team);
   const me = useApp((s) => s.me);
   const onboarding = useApp((s) => s.onboarding);
+  const mustChange = useApp((s) => !!s.sync.mustChangePassword);
   if (!ready) return <div class="loading">{t('common.loading')}</div>;
+  // Вхід із тимчасовим паролем: спершу людина задає свій
+  if (mustChange)
+    return (
+      <div class="onboarding">
+        <div class="onboarding__card">
+          <h2>{t('sync.srv.setOwnPassword')}</h2>
+          <p class="muted">{t('sync.srv.setOwnPasswordHint')}</p>
+          <PasswordForm />
+        </div>
+        <Toast />
+      </div>
+    );
   if (!team || !me || !team.members[me]?.active || onboarding !== null)
     return (
       <>

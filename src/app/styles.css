@@ -166,6 +166,11 @@ kbd {
   text-decoration: line-through;
   color: var(--text-2);
 }
+code.big {
+  font-size: 1.25em;
+  letter-spacing: 0.05em;
+  user-select: all;
+}
 .text-warn {
   color: var(--warn);
 }

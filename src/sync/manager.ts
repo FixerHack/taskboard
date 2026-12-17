@@ -5,6 +5,7 @@ import { SyncError, type SyncBackend } from './adapter';
 import { GitHubRepoAdapter, type GitHubConfig } from './github';
 import { GoogleSheetsAdapter, type SheetTab, type SheetsConfig } from './sheets';
 import { signInWithGoogle } from './googleAuth';
+import { ServerAdapter, ServerApi, type ServerConfig } from './server';
 
 export interface StoredGitHubConfig extends GitHubConfig {
   kind?: 'github';
@@ -13,13 +14,18 @@ export interface StoredGitHubConfig extends GitHubConfig {
 export interface StoredSheetsConfig extends SheetsConfig {
   kind: 'sheets';
 }
-export type StoredSyncConfig = StoredGitHubConfig | StoredSheetsConfig;
+export interface StoredServerConfig extends ServerConfig {
+  kind: 'server';
+}
+export type StoredSyncConfig = StoredGitHubConfig | StoredSheetsConfig | StoredServerConfig;
 
 /** Рядки для аркуша «Задачі»; підставляє застосунок (щоб sync не залежав від UI). */
 export const snapshotHook: { rows: (() => (string | number)[][]) | null } = { rows: null };
 
 const PUSH_DEBOUNCE = 4000;
 const POLL_INTERVAL = 25_000;
+/** Після стількох мс без дій людина вважається неактивною — опитуємо рідше. */
+const IDLE_AFTER = 2 * 60_000;
 
 export class SyncManager {
   adapter: SyncBackend | null = null;
@@ -31,6 +37,9 @@ export class SyncManager {
   private rateLimitUntil = 0;
   private failures = 0;
   private listening = false;
+  private lastActive = Date.now();
+  private lastPoll = 0;
+  private watchCtl: AbortController | null = null;
 
   constructor(
     private store: AppStore,
@@ -108,6 +117,34 @@ export class SyncManager {
     });
   }
 
+  /** Вхід на сервер TaskBoard (вже виконаний через ServerApi): зберегти сесію й почати синхронізацію. */
+  async connectServer(cfg: ServerConfig): Promise<void> {
+    const stored: StoredServerConfig = { kind: 'server', ...cfg };
+    await this.storage?.set('sync', stored);
+    await this.storage?.del('syncMeta');
+    this.backoffUntil = this.rateLimitUntil = 0;
+    this.failures = 0;
+    await this.start(stored, true);
+  }
+
+  /** API сервера з поточною сесією (для керування акаунтами й зміни пароля). */
+  serverApi(): ServerApi | null {
+    return this.adapter instanceof ServerAdapter ? this.adapter.api : null;
+  }
+
+  /** Після зміни пароля сервер видає нову сесію — зберігаємо її. */
+  async updateServerSession(token: string, mustChange: boolean): Promise<void> {
+    if (this.config?.kind !== 'server' || !(this.adapter instanceof ServerAdapter)) return;
+    this.config = { ...this.config, token, mustChange };
+    this.adapter.cfg.token = token;
+    this.adapter.cfg.mustChange = mustChange;
+    this.adapter.api.token = token;
+    await this.storage?.set('sync', this.config);
+    this.store.setSync({ status: 'idle', message: '', mustChangePassword: mustChange });
+    this.backoffUntil = 0;
+    void this.syncNow();
+  }
+
   async disconnect(wipeToken = true): Promise<void> {
     this.stop();
     this.adapter = null;
@@ -116,10 +153,11 @@ export class SyncManager {
       await this.storage?.del('sync');
       await this.storage?.del('syncMeta');
     }
-    this.store.setSync({ status: 'local', message: '' });
+    this.store.setSync({ status: 'local', message: '', mustChangePassword: false });
   }
 
   private async start(cfg: StoredSyncConfig, initial: boolean): Promise<void> {
+    this.stop(); // інтервал опитування залежить від типу сховища
     this.config = cfg;
     let identity: string | null;
     if (cfg.kind === 'sheets') {
@@ -127,6 +165,11 @@ export class SyncManager {
       a.snapshot = snapshotHook.rows;
       this.adapter = a;
       identity = cfg.userId;
+    } else if (cfg.kind === 'server') {
+      const a = new ServerAdapter(cfg, this.fetchFn);
+      a.snapshot = snapshotHook.rows;
+      this.adapter = a;
+      identity = cfg.login;
     } else {
       this.adapter = new GitHubRepoAdapter(cfg, this.fetchFn);
       identity = cfg.login; // Ідентичність = GitHub login
@@ -134,19 +177,66 @@ export class SyncManager {
     const meta = await this.storage?.get<unknown>('syncMeta');
     if (meta && typeof meta === 'object' && this.metaFits(meta)) this.adapter.meta = meta;
     if (identity && this.store.state.me !== identity) await this.store.setMe(identity);
-    this.store.setSync({ status: 'idle', message: '' });
+    this.store.setSync({
+      status: 'idle',
+      message: '',
+      mustChangePassword: cfg.kind === 'server' && cfg.mustChange,
+    });
     this.listen();
     this.startPolling();
     await this.syncNow();
+    this.startWatching();
     if (initial) this.schedulePush(0);
   }
 
   /** Збережений стан читання має відповідати типу бекенда (після зміни GitHub ↔ Таблиці). */
   private metaFits(meta: object): boolean {
-    return this.adapter?.kind === 'sheets' ? 'rows' in meta : 'shas' in meta;
+    const kind = this.adapter?.kind;
+    return kind === 'sheets' ? 'rows' in meta : kind === 'server' ? 'since' in meta : 'shas' in meta;
+  }
+
+  /** Довге опитування (сервер TaskBoard): зміни інших приходять за ~1 с без частих запитів. */
+  private startWatching(): void {
+    const a = this.adapter;
+    if (!a?.watch || this.watchCtl) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const ctl = new AbortController();
+    this.watchCtl = ctl;
+    void (async () => {
+      while (!ctl.signal.aborted && this.adapter === a) {
+        const wait = this.backoffUntil - Date.now();
+        if (wait > 0) {
+          await new Promise((r) => setTimeout(r, Math.min(wait, 5000)));
+          continue;
+        }
+        try {
+          const raw = await a.watch!(ctl.signal);
+          if (ctl.signal.aborted) break;
+          await this.exclusive(async () => {
+            if (raw.length) {
+              const res = await this.store.receive(raw, false);
+              if (res.errors.length) console.warn('[sync] invalid events skipped:', res.errors.slice(0, 5));
+              await this.store.flush();
+            }
+            await this.storage?.set('syncMeta', a.meta);
+          });
+          this.ok();
+        } catch (err) {
+          if (ctl.signal.aborted) break;
+          this.fail(err);
+        }
+      }
+      if (this.watchCtl === ctl) this.watchCtl = null;
+    })();
+  }
+
+  private stopWatching(): void {
+    this.watchCtl?.abort();
+    this.watchCtl = null;
   }
 
   stop(): void {
+    this.stopWatching();
     if (this.pollTimer) clearInterval(this.pollTimer);
     if (this.pushTimer) clearTimeout(this.pushTimer);
     this.pollTimer = null;
@@ -156,15 +246,25 @@ export class SyncManager {
   private listen(): void {
     if (this.listening || typeof window === 'undefined') return;
     this.listening = true;
+    // Активність людини: після паузи одразу підтягнути свіже, далі — часте опитування
+    const active = () => {
+      const wasIdle = Date.now() - this.lastActive > IDLE_AFTER;
+      this.lastActive = Date.now();
+      if (wasIdle && this.adapter?.idlePollMs) void this.pullNow();
+    };
+    window.addEventListener('pointerdown', active, { passive: true });
+    window.addEventListener('keydown', active, { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (!this.adapter) return;
       if (document.visibilityState === 'visible') {
         this.startPolling();
+        this.startWatching();
         void this.syncNow();
       } else if (this.pollTimer) {
         // Пауза у фоні — економимо rate limit
         clearInterval(this.pollTimer);
         this.pollTimer = null;
+        this.stopWatching();
         void this.pushNow();
       }
     });
@@ -183,11 +283,18 @@ export class SyncManager {
 
   private startPolling(): void {
     if (this.pollTimer || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
-    this.pollTimer = setInterval(() => void this.syncNow(), POLL_INTERVAL);
+    this.pollTimer = setInterval(() => {
+      const a = this.adapter;
+      const idle = Date.now() - this.lastActive > IDLE_AFTER;
+      if (a?.idlePollMs && idle && Date.now() - this.lastPoll < a.idlePollMs) return;
+      this.lastPoll = Date.now();
+      void this.syncNow();
+    }, this.adapter?.pollMs ?? POLL_INTERVAL);
   }
 
-  schedulePush(delay = PUSH_DEBOUNCE): void {
+  schedulePush(delay?: number): void {
     if (!this.adapter) return;
+    delay ??= this.adapter.pushDelayMs ?? PUSH_DEBOUNCE;
     if (this.pushTimer) clearTimeout(this.pushTimer);
     this.pushTimer = setTimeout(() => {
       this.pushTimer = null;
@@ -273,7 +380,7 @@ export class SyncManager {
 
   private fail(err: unknown): void {
     this.failures++;
-    if (err instanceof SyncError && err.needsAuth && this.adapter?.kind === 'sheets') {
+    if (err instanceof SyncError && err.needsAuth && this.adapter?.kind !== 'github') {
       // Без входу автоповтор марний — чекаємо, поки людина натисне «Увійти»
       this.backoffUntil = Number.MAX_SAFE_INTEGER;
       this.store.setSync({ status: 'auth', message: '' });

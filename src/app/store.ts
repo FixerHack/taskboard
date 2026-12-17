@@ -15,7 +15,14 @@ export interface AppState {
   ready: boolean;
   me: string | null;
   data: State;
-  sync: { status: SyncStatus; message: string; pending: number; lastSyncAt: number | null };
+  sync: {
+    status: SyncStatus;
+    message: string;
+    pending: number;
+    lastSyncAt: number | null;
+    /** Сервер: людина ввійшла з тимчасовим паролем і має задати свій. */
+    mustChangePassword?: boolean;
+  };
   canUndo: boolean;
   canRedo: boolean;
   toast: { id: number; text: string; kind: 'info' | 'error' } | null;

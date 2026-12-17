@@ -25,8 +25,14 @@ export interface SyncAdapter {
 
 /** Бекенд, яким керує SyncManager: має стан інкрементального читання, що зберігається між сесіями. */
 export interface SyncBackend extends SyncAdapter {
-  readonly kind: 'github' | 'sheets';
+  readonly kind: 'github' | 'sheets' | 'server';
   meta: unknown;
+  /** Як часто опитувати, коли людина активна / неактивна (мс); затримка відправки. */
+  readonly pollMs?: number;
+  readonly idlePollMs?: number;
+  readonly pushDelayMs?: number;
+  /** Довге опитування: повертає нові події, щойно вони зʼявляться (або порожньо після тайм-ауту). */
+  watch?(signal: AbortSignal): Promise<unknown[]>;
 }
 
 /** LocalOnly: усе лише в IndexedDB; обмін — через експорт/імпорт JSON. */

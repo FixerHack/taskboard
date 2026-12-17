@@ -18,5 +18,5 @@
     "types": ["vite/client", "vite-plugin-pwa/client", "node"],
     "noEmit": true
   },
-  "include": ["src", "tests", "e2e", "scripts", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "server", "tests", "e2e", "scripts", "vite.config.ts", "playwright.config.ts"]
 }

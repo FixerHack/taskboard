@@ -7,11 +7,13 @@ import { t } from '../../i18n';
 import { SyncError } from '../../sync/adapter';
 import { CLIENT_ID_RE, defaultClientId, redirectUri, signInWithGoogle } from '../../sync/googleAuth';
 import { createSpreadsheet, fetchGoogleEmail, parseSpreadsheetId } from '../../sync/sheets';
+import { ServerApi, defaultServerUrl, normalizeServerUrl } from '../../sync/server';
+import { PasswordForm } from './PasswordForm';
 
 const CLIENT_KEY = 'googleClientId';
 
 /** Зрозуміле повідомлення для помилок входу/доступу. */
-function syncErrorText(err: unknown): string {
+export function syncErrorText(err: unknown): string {
   const e = err as Error;
   const code = e?.message ?? String(err);
   if (code === 'popup-blocked') return t('sync.g.popupBlocked');
@@ -19,6 +21,10 @@ function syncErrorText(err: unknown): string {
   if (code === 'scope-denied') return t('sync.g.scopeDenied');
   if (code === 'login-taken') return t('sync.g.loginTaken');
   if (code === 'sign-in-timeout') return t('sync.g.timeout');
+  if (code === 'wrong-password') return t('sync.srv.wrongPassword');
+  if (code === 'locked') return t('sync.srv.locked');
+  if (code === 'already-set-up') return t('sync.srv.alreadySetUp');
+  if (err instanceof TypeError) return t('sync.srv.unreachable');
   if (err instanceof SyncError && (err.status === 403 || err.status === 404)) return t('sync.g.noAccess');
   return code;
 }
@@ -29,16 +35,24 @@ export function SyncSetup() {
   useEffect(() => force((n) => n + 1), [sync.status]);
   const cfg = services.sync?.config;
   if (cfg && sync.status !== 'local')
-    return cfg.kind === 'sheets' ? <SheetsConnected /> : <GitHubConnected />;
+    return cfg.kind === 'sheets' ? (
+      <SheetsConnected />
+    ) : cfg.kind === 'server' ? (
+      <ServerConnected />
+    ) : (
+      <GitHubConnected />
+    );
   return <ConnectForm />;
 }
 
+const KIND_LABEL = { server: 'sync.srv.title', sheets: 'sync.g.title', github: 'sync.gh.title' } as const;
+
 function ConnectForm() {
-  const [kind, setKind] = useState<'sheets' | 'github'>('sheets');
+  const [kind, setKind] = useState<'server' | 'sheets' | 'github'>('server');
   return (
     <div class="form">
       <div class="seg" role="tablist" aria-label={t('sync.storage')}>
-        {(['sheets', 'github'] as const).map((k) => (
+        {(['server', 'sheets', 'github'] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -47,11 +61,11 @@ function ConnectForm() {
             class={kind === k ? 'is-active' : ''}
             onClick={() => setKind(k)}
           >
-            {t(k === 'sheets' ? 'sync.g.title' : 'sync.gh.title')}
+            {t(KIND_LABEL[k])}
           </button>
         ))}
       </div>
-      {kind === 'sheets' ? <SheetsForm /> : <GitHubForm />}
+      {kind === 'server' ? <ServerForm /> : kind === 'sheets' ? <SheetsForm /> : <GitHubForm />}
     </div>
   );
 }
@@ -241,7 +255,7 @@ function SheetsConnected() {
 
 function GitHubConnected() {
   const cfg = services.sync!.config!;
-  if (cfg.kind === 'sheets') return null;
+  if (cfg.kind === 'sheets' || cfg.kind === 'server') return null;
   return (
     <div class="panel">
       <p>
@@ -358,5 +372,205 @@ function GitHubForm() {
         {busy ? t('common.loading') : t('sync.connect')}
       </button>
     </form>
+  );
+}
+
+function ServerForm() {
+  const store = useStore();
+  const team = useApp((s) => s.data.team);
+  const me = useApp((s) => s.me);
+  const builtIn = defaultServerUrl();
+  const [url, setUrl] = useState(builtIn);
+  const [login, setLogin] = useState(me ?? '');
+  const [password, setPassword] = useState('');
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const base = normalizeServerUrl(url);
+  const isMember = !!team && !!me && !!team.members[me]?.active;
+  // Перший запуск сервера: акаунтів ще немає → Admin створює свій
+  const firstRun = ready === false && isMember;
+
+  useEffect(() => {
+    setReady(null);
+    if (!base) return;
+    let alive = true;
+    void new ServerApi(base)
+      .health()
+      .then((h) => alive && setReady(h.ready))
+      .catch(() => alive && setReady(null));
+    return () => {
+      alive = false;
+    };
+  }, [base]);
+
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    setError('');
+    if (!base) return setError(t('sync.srv.badUrl'));
+    const who = (firstRun ? me! : login).trim().toLowerCase();
+    if (!who) return setError(t('sync.srv.needLogin'));
+    if (password.length < 8) return setError(t('sync.srv.shortPassword'));
+    setBusy(true);
+    try {
+      const api = new ServerApi(base);
+      const r = await api.signIn(who, password, firstRun);
+      await services.sync!.connectServer({
+        url: base,
+        login: r.login,
+        token: r.token,
+        admin: r.admin,
+        mustChange: r.mustChange,
+      });
+      setPassword('');
+      store.toast(t('sync.connected', { login: r.login }));
+    } catch (err) {
+      setError(syncErrorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form class="form" onSubmit={submit}>
+      <p class="muted">{firstRun ? t('sync.srv.firstRunIntro') : t('sync.srv.intro')}</p>
+      {firstRun ? (
+        <p>
+          {t('sync.srv.adminLogin')} <strong>@{me}</strong>
+        </p>
+      ) : (
+        <label class="field">
+          <span class="field__label">{t('sync.srv.login')}</span>
+          <input
+            required
+            autocomplete="username"
+            autocapitalize="none"
+            value={login}
+            onInput={(e) => setLogin((e.target as HTMLInputElement).value)}
+          />
+        </label>
+      )}
+      <label class="field">
+        <span class="field__label">{firstRun ? t('sync.srv.newPassword') : t('sync.srv.password')}</span>
+        <input
+          required
+          type="password"
+          minLength={8}
+          autocomplete={firstRun ? 'new-password' : 'current-password'}
+          value={password}
+          onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
+        />
+      </label>
+      <details class="help" open={!builtIn}>
+        <summary>{t('sync.srv.address')}</summary>
+        <label class="field">
+          <span class="field__label">{t('sync.srv.address')}</span>
+          <input
+            placeholder="https://taskboard-api.….workers.dev"
+            value={url}
+            autocomplete="off"
+            onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
+          />
+          <span class="muted small">{t('sync.srv.addressHint')}</span>
+        </label>
+      </details>
+      {error && (
+        <p class="text-danger" role="alert">
+          {error}
+        </p>
+      )}
+      <button class="btn btn--primary" disabled={busy}>
+        {busy ? t('common.loading') : firstRun ? t('sync.srv.createAdmin') : t('sync.srv.signIn')}
+      </button>
+    </form>
+  );
+}
+
+function ServerConnected() {
+  const store = useStore();
+  const sync = useApp((s) => s.sync);
+  const [changing, setChanging] = useState(false);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const cfg = services.sync!.config!;
+  if (cfg.kind !== 'server') return null;
+
+  const relogin = async (e: Event) => {
+    e.preventDefault();
+    setError('');
+    try {
+      const r = await new ServerApi(cfg.url).signIn(cfg.login, password);
+      setPassword('');
+      await services.sync!.connectServer({
+        ...cfg,
+        token: r.token,
+        admin: r.admin,
+        mustChange: r.mustChange,
+      });
+    } catch (err) {
+      setError(syncErrorText(err));
+    }
+  };
+
+  return (
+    <div class="panel">
+      <p>
+        {t('sync.srv.connectedTo')} <code>{new URL(cfg.url).host}</code> {t('sync.as')}{' '}
+        <strong>@{cfg.login}</strong>
+        {cfg.admin && <span class="muted"> · Admin</span>}
+      </p>
+      <Status />
+      {sync.status === 'auth' ? (
+        <form class="form" onSubmit={relogin}>
+          <p class="text-warn">{t('sync.srv.sessionEnded')}</p>
+          <label class="field">
+            <span class="field__label">{t('sync.srv.password')}</span>
+            <input
+              required
+              type="password"
+              autocomplete="current-password"
+              value={password}
+              onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
+            />
+          </label>
+          <button class="btn btn--primary">{t('sync.srv.signIn')}</button>
+        </form>
+      ) : (
+        <div class="row wrap">
+          <button class="btn" onClick={() => void services.sync?.syncNow()}>
+            {t('sync.now')}
+          </button>
+          <button class="btn" onClick={() => setChanging(!changing)}>
+            {t('sync.srv.changePassword')}
+          </button>
+          <button
+            class="btn btn--danger"
+            onClick={async () => {
+              if (!confirm(t('sync.srv.confirmSignOut'))) return;
+              await services.sync
+                ?.serverApi()
+                ?.logout()
+                .catch(() => undefined);
+              await services.sync?.disconnect(true);
+            }}
+          >
+            {t('sync.srv.signOut')}
+          </button>
+        </div>
+      )}
+      {changing && sync.status !== 'auth' && (
+        <PasswordForm
+          onDone={() => {
+            setChanging(false);
+            store.toast(t('sync.srv.passwordChanged'));
+          }}
+        />
+      )}
+      {error && (
+        <p class="text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

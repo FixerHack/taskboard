@@ -11,6 +11,8 @@ import type { StatusCategory, WorkflowStatus } from '../../domain/types';
 import { getLang, setLang, t, type Lang } from '../../i18n';
 import { Avatar } from '../../ui/Avatar';
 import { SyncSetup } from './SyncSetup';
+import { AccessPanel } from './AccessPanel';
+import { services } from '../../app/services';
 import { exportCsv, exportJson, importFile } from './dataTransfer';
 import { EstimateInput, LabelsInput } from '../task-card/TaskModal';
 
@@ -314,7 +316,12 @@ function Members() {
                           type: 'team.member.remove',
                           entity: team.id,
                           payload: { userId: m.userId },
-                        })
+                        }).length > 0 &&
+                        // Людину прибрали з команди — закриваємо й доступ до сервера (якщо він є)
+                        void services.sync
+                          ?.serverApi()
+                          ?.deleteAccount(m.userId)
+                          .catch(() => undefined)
                       }
                     >
                       {t('action.remove')}
@@ -357,6 +364,7 @@ function Members() {
           <button class="btn btn--primary">{t('member.add')}</button>
         </form>
       )}
+      <AccessPanel />
     </section>
   );
 }

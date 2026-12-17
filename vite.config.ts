@@ -4,10 +4,26 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const base = process.env.BASE_PATH ?? '/';
 
+/** Сервер синхронізації з налаштувань збірки: його адресу додаємо в CSP (connect-src). */
+function syncOrigin(): string | null {
+  try {
+    return process.env.VITE_SYNC_URL ? new URL(process.env.VITE_SYNC_URL).origin : null;
+  } catch {
+    return null;
+  }
+}
+
 export default defineConfig({
   base,
   plugins: [
     preact(),
+    {
+      name: 'csp-sync-origin',
+      transformIndexHtml(html: string) {
+        const origin = syncOrigin();
+        return origin ? html.replace('https://*.workers.dev', `https://*.workers.dev ${origin}`) : html;
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: null,
