@@ -4,7 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
 import { setQuery } from '../../app/router';
 import { can } from '../../app/can';
-import { assignDraft, commentDraft, createTaskDraft, moveDraft, updateDraft } from '../../app/actions';
+import {
+  assignDraft,
+  commentDraft,
+  createTaskDraft,
+  moveDraft,
+  updateDraft,
+  createTaskForEachDrafts,
+} from '../../app/actions';
 import { assignableMembers, liveTasks, hasManyProjects } from '../../app/selectors';
 import { fmtDateTime, fmtDuration, fromDateInput, toDateInput, PRIORITY_COLORS } from '../../app/format';
 import { getTimer, startTimer, stopTimer } from '../../app/timer';
@@ -52,6 +59,31 @@ function TaskBody({ task, focus, onClose }: { task: Task; focus: string | null; 
   const members = assignableMembers(data);
   const ok = (d: AnyDraft) => can(data, me, d);
   const run = (d: AnyDraft | AnyDraft[]) => store.dispatch(d);
+  /** «Всім»: ця задача лишається поточному (або першому) виконавцю, кожному іншому — копія. */
+  const forEveryone = () => {
+    const owner = task.assigneeId ?? members[0]?.userId;
+    if (!owner) return;
+    const others = members.map((m) => m.userId).filter((id) => id !== owner);
+    if (!confirm(t('task.forEveryoneConfirm', { n: others.length }))) return;
+    const copies = createTaskForEachDrafts(
+      data,
+      {
+        projectId: task.projectId,
+        title: task.title,
+        descriptionMd: task.descriptionMd,
+        status: task.status,
+        priority: task.priority,
+        labels: task.labels,
+        dueAt: task.dueAt,
+        estimate: task.estimate,
+        sprintId: task.sprintId,
+        checklist: task.checklist.map((c) => c.text),
+      },
+      others,
+    );
+    const applied = run(task.assigneeId ? copies : [assignDraft(task.id, owner), ...copies]);
+    if (applied.length) store.toast(t('task.forEveryoneDone', { n: others.length + 1 }));
+  };
   const canEdit = (patch: Parameters<typeof updateDraft>[1]) => ok(updateDraft(task.id, patch));
   const canTouch = ok({ type: 'task.checklist.add', entity: task.id, payload: { itemId: 'x', text: 'x' } });
   const proposed = statusCategory(data, task.status) === 'proposed';
@@ -198,9 +230,15 @@ function TaskBody({ task, focus, onClose }: { task: Task; focus: string | null; 
               <select
                 ref={assigneeRef}
                 value={task.assigneeId ?? ''}
-                onChange={(e) => run(assignDraft(task.id, (e.target as HTMLSelectElement).value || null))}
+                onChange={(e) => {
+                  const sel = e.target as HTMLSelectElement;
+                  if (sel.value !== '*') return void run(assignDraft(task.id, sel.value || null));
+                  sel.value = task.assigneeId ?? '';
+                  forEveryone();
+                }}
               >
                 <option value="">{t('task.unassigned')}</option>
+                <option value="*">{t('task.forEveryone')}</option>
                 {members.map((m) => (
                   <option key={m.userId} value={m.userId}>
                     {m.name}

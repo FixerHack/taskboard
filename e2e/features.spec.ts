@@ -482,3 +482,22 @@ test('один відділ: без проєктів в інтерфейсі; л
   expect(pad).toBeGreaterThanOrEqual(24);
   expect(errors).toEqual([]);
 });
+
+test('виконавець «Всім»: окрема задача кожному, у новій задачі й у картці', async ({ page }) => {
+  await setup(page);
+  await page.getByRole('button', { name: 'Нова задача' }).click();
+  await dialog(page).getByLabel('Назва').fill('Заповнити звіт');
+  await dialog(page).getByLabel('Виконавець').selectOption({ label: 'Всім (кожному окрема задача)' });
+  await dialog(page).getByRole('button', { name: 'Створити' }).click();
+  await expect(page.getByText('Створено задач: 2 — по одній кожному')).toBeVisible();
+  await expect(page.locator('.card', { hasText: 'Заповнити звіт' })).toHaveCount(2);
+
+  // Наявна задача → «Всім»: копія іншим учасникам, одна дія для ⌘Z
+  await page.locator('.card', { hasText: 'Зробити лендинг' }).click();
+  await dialog(page).getByLabel('Виконавець').selectOption({ label: 'Всім (кожному окрема задача)' });
+  await expect(page.locator('.card', { hasText: 'Зробити лендинг' })).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.card', { hasText: 'Зробити лендинг' })).toHaveCount(1);
+});

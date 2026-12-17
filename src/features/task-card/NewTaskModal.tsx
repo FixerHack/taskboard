@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
 import { setQuery, type Route } from '../../app/router';
-import { createTaskDraft } from '../../app/actions';
+import { createTaskDraft, createTaskForEachDrafts } from '../../app/actions';
 import { assignableMembers, projectList } from '../../app/selectors';
 import { fromDateInput } from '../../app/format';
 import { firstStatusOf } from '../../domain/defaults';
@@ -10,6 +10,9 @@ import type { Estimate, Priority } from '../../domain/types';
 import { t } from '../../i18n';
 import { Modal } from '../../ui/Modal';
 import { Icon } from '../../ui/Icon';
+
+/** Значення опції «Всім» у виборі виконавця. */
+const EVERYONE = '*';
 
 export function NewTaskModal({ route }: { route: Route }) {
   const store = useStore();
@@ -53,24 +56,33 @@ export function NewTaskModal({ route }: { route: Route }) {
     e.preventDefault();
     if (!f.title.trim() || !f.projectId) return;
     const est = Number(f.estimate);
+    const input = {
+      projectId: f.projectId,
+      title: f.title.trim(),
+      descriptionMd: f.descriptionMd,
+      status: f.status,
+      assigneeId: f.assigneeId && f.assigneeId !== EVERYONE ? f.assigneeId : null,
+      priority: f.priority,
+      dueAt: fromDateInput(f.due),
+      estimate: f.estimate && est > 0 ? { unit: f.unit, value: est } : null,
+      labels: f.labels
+        .split(',')
+        .map((x) => x.trim().toLowerCase())
+        .filter(Boolean),
+      checklist: f.checklist,
+    };
+    // «Всім»: окрема задача кожному, одна дія для скасування
     const applied = store.dispatch(
-      createTaskDraft(data, {
-        projectId: f.projectId,
-        title: f.title.trim(),
-        descriptionMd: f.descriptionMd,
-        status: f.status,
-        assigneeId: f.assigneeId || null,
-        priority: f.priority,
-        dueAt: fromDateInput(f.due),
-        estimate: f.estimate && est > 0 ? { unit: f.unit, value: est } : null,
-        labels: f.labels
-          .split(',')
-          .map((x) => x.trim().toLowerCase())
-          .filter(Boolean),
-        checklist: f.checklist,
-      }),
+      f.assigneeId === EVERYONE
+        ? createTaskForEachDrafts(
+            data,
+            input,
+            assignableMembers(data).map((m) => m.userId),
+          )
+        : createTaskDraft(data, input),
     );
     if (applied.length) {
+      if (f.assigneeId === EVERYONE) store.toast(t('task.forEveryoneDone', { n: applied.length }));
       if (!lead) store.toast(t('task.proposedHint'));
       close();
     }
@@ -175,6 +187,7 @@ export function NewTaskModal({ route }: { route: Route }) {
                 onChange={(e) => upd({ assigneeId: (e.target as HTMLSelectElement).value })}
               >
                 <option value="">{t('task.unassigned')}</option>
+                <option value={EVERYONE}>{t('task.forEveryone')}</option>
                 {assignableMembers(data).map((m) => (
                   <option key={m.userId} value={m.userId}>
                     {m.name}

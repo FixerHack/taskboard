@@ -32,6 +32,21 @@ export function createTaskDraft(
   return { type: 'task.create', entity: ulid(), payload: { ...input, order } };
 }
 
+/** Та сама задача — окремою копією кожному з assignees (опція «Всім»). */
+export function createTaskForEachDrafts(
+  s: State,
+  input: Parameters<typeof createTaskDraft>[1],
+  assignees: string[],
+): AnyDraft[] {
+  const col = columnTasks(s, input.projectId, input.status);
+  let prev = col[col.length - 1]?.order ?? null;
+  return assignees.map((assigneeId) => {
+    const order = keyBetween(prev, null);
+    prev = order;
+    return { type: 'task.create', entity: ulid(), payload: { ...input, assigneeId, order } };
+  });
+}
+
 export function moveDraft(s: State, task: Task, status: string, index: number): AnyDraft {
   const col = columnTasks(s, task.projectId, status);
   return { type: 'task.move', entity: task.id, payload: { status, order: orderAt(col, index, task.id) } };
