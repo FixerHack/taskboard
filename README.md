@@ -42,17 +42,23 @@ E2E проти задеплоєного сайту: `PW_BASE_URL=https://<user>.
 3. Кожен пуш у `main` запускає `.github/workflows/deploy.yml`: typecheck → lint → test → build з `BASE_PATH=/<repo>/` → size-limit → `404.html` → deploy.
 4. Сайт буде на `https://<user>.github.io/<repo>/`. Маршрути — hash (`#/p/<id>/board`), тож перезавантаження на будь-якій сторінці працює.
 
-## Синхронізація команди (токен)
+## Синхронізація команди
 
-Дані команди зберігаються **не** в репозиторії з кодом, а в окремому **приватному** репозиторії.
+### Google Таблиці (основний спосіб)
+
+1. Admin один раз створює OAuth Client ID у Google Cloud і додає його у змінну репозиторію `GOOGLE_CLIENT_ID` (покроково — у [docs/SYNC.md](docs/SYNC.md)).
+2. Admin: **Налаштування → Синхронізація → Google Таблиці → «Створити таблицю для команди»** і ділиться таблицею з учасниками (Поділитися → Редактор).
+3. Учасники: на стартовому екрані «Приєднатися» вставляють посилання на таблицю, входять своїм Google-акаунтом і обирають себе в списку.
+
+### GitHub (альтернатива)
+
+Для команд, яким зручніше зберігати дані в окремому **приватному** репозиторії:
 
 1. Створіть приватний репозиторій для даних, напр. `my-org/team-data`.
-2. Створіть **fine-grained** Personal Access Token: GitHub → _Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token_:
-   - _Repository access:_ **Only select repositories** → лише репозиторій даних;
-   - _Permissions → Repository → Contents:_ **Read and write**. Більше нічого не потрібно.
-3. Admin: **Налаштування → Синхронізація** → `owner/repo`, гілка (`data`), токен → «Підключити».
-4. Admin або Lead додає учасників з їхніми GitHub-логінами (**Налаштування → Учасники**) і дає їм доступ до репозиторію даних.
-5. Учасники: на стартовому екрані «Приєднатися (GitHub)» зі своїм токеном.
+2. Кожен створює **fine-grained** Personal Access Token: GitHub → _Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token_ з доступом лише до цього репозиторію і правом _Contents: Read and write_.
+3. Admin: **Налаштування → Синхронізація → GitHub** → `owner/repo`, гілка (`data`), токен → «Підключити».
+4. Логіни учасників у команді мають збігатися з їхніми GitHub-логінами; учасникам потрібен доступ до репозиторію даних.
+5. Учасники: «Приєднатися» → вкладка GitHub → свій токен.
 
 Деталі формату й алгоритму — у [docs/SYNC.md](docs/SYNC.md).
 

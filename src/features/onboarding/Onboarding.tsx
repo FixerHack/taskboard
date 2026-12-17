@@ -1,5 +1,5 @@
 // Онбординг у 3 кроки: команда → люди → перша задача.
-// Альтернативи: демо-дані, підключення до наявної команди через GitHub, імпорт JSON.
+// Альтернативи: демо-дані, підключення до наявної команди (Google Таблиця або GitHub), імпорт JSON.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp, useStore } from '../../app/context';
