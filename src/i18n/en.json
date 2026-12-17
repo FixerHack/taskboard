@@ -488,7 +488,7 @@
   "sync.srv.signOut": "Sign out",
   "sync.srv.title": "Login & password",
   "sync.srv.unreachable": "Server unreachable. Check your connection or the server address.",
-  "sync.srv.wrongPassword": "Wrong login or password",
+  "sync.srv.wrongPassword": "Wrong login or password. Check the login: the Admin sees it under “Settings → Members”.",
   "sync.status.auth": "Sign in to Google needed",
   "sync.status.error": "Sync error",
   "sync.status.idle": "Synced",

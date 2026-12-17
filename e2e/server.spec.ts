@@ -68,7 +68,7 @@ test('Admin створює сервер, видає доступ; учасниц
   await anna.getByLabel('Логін').fill(`anna${uniq}`);
   await anna.getByLabel('Пароль').fill('wrong-password');
   await anna.getByRole('button', { name: 'Увійти' }).click();
-  await expect(anna.getByRole('alert')).toHaveText('Невірний логін або пароль');
+  await expect(anna.getByRole('alert')).toContainText('Невірний логін або пароль');
   await anna.getByLabel('Пароль').fill(temp);
   await anna.getByRole('button', { name: 'Увійти' }).click();
   // Тимчасовий пароль → спершу свій

@@ -488,7 +488,7 @@
   "sync.srv.signOut": "Вийти",
   "sync.srv.title": "Логін і пароль",
   "sync.srv.unreachable": "Сервер недоступний. Перевірте інтернет або адресу сервера.",
-  "sync.srv.wrongPassword": "Невірний логін або пароль",
+  "sync.srv.wrongPassword": "Невірний логін або пароль. Перевірте логін: його видно в Admin у «Налаштування → Учасники».",
   "sync.status.auth": "Потрібно увійти в Google",
   "sync.status.error": "Помилка синхронізації",
   "sync.status.idle": "Синхронізовано",
