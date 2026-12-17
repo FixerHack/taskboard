@@ -33,6 +33,8 @@ npm run dev
 | `npm run bench`     | replay 10 000 подій (межа 300 мс)                                                                      |
 | `npm run e2e`       | Playwright проти production-збірки з base `/taskboard/` (спершу `BASE_PATH=/taskboard/ npm run build`) |
 
+E2E проти задеплоєного сайту: `PW_BASE_URL=https://<user>.github.io/<repo>/ npm run e2e`. Щоб не завантажувати браузер Playwright, можна вказати вже встановлений Chromium через `PW_CHROMIUM=<шлях>`.
+
 ## Деплой на GitHub Pages
 
 1. Запуште репозиторій з кодом на GitHub (код може бути публічним — даних у ньому немає).
