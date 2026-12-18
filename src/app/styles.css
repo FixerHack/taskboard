@@ -1895,9 +1895,15 @@ path.clickable:hover {
   .grid4 {
     grid-template-columns: 1fr;
   }
-  .tr,
-  .table:has(.td--check) .tr {
+  .tr {
     grid-template-columns: 40px minmax(0, 1fr) 90px;
+  }
+  /* У Lead є колонка з галочками: 4 видимі колонки, інакше назва й статус переносяться */
+  .table:has(.td--check) .tr {
+    grid-template-columns: 24px 36px minmax(0, 1fr) 90px;
+  }
+  .td--title .label {
+    display: none;
   }
   .tr > :nth-child(n + 4) {
     display: none;

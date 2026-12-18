@@ -399,7 +399,12 @@ test('налаштування: команда, workflow, проєкти, шаб
     await expect(g.getByRole('heading', { level: 1 })).toBeVisible();
     const broken = await g.evaluate(async () => {
       const imgs = [...document.images];
-      await Promise.all(imgs.map((i) => (i.loading = 'eager') && i.decode().catch(() => undefined)));
+      await Promise.all(
+        imgs.map((i) => {
+          i.loading = 'eager';
+          return i.decode().catch(() => undefined);
+        }),
+      );
       return imgs.filter((i) => !i.naturalWidth).map((i) => i.src);
     });
     expect(broken).toEqual([]);
@@ -529,4 +534,27 @@ test('виконавець «Всім»: окрема задача кожном�
   await expect(dialog(page)).toBeHidden();
   await page.keyboard.press('Control+z');
   await expect(page.locator('.card', { hasText: 'Зробити лендинг' })).toHaveCount(1);
+});
+
+test('список задач на телефоні: назва й статус в одному рядку', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors = await setup(page);
+  await page.goto('./#/all');
+  const row = page.locator('.table__body .tr:not(.tr--group)').first();
+  const title = row.locator('.td--title');
+  await expect(title).toContainText('Зробити лендинг');
+  const cells = await row.evaluate((r) =>
+    [...r.children]
+      .filter((c) => getComputedStyle(c).display !== 'none')
+      .map((c) => ({
+        cls: c.className,
+        w: c.getBoundingClientRect().width,
+        top: c.getBoundingClientRect().top,
+      })),
+  );
+  // Усі видимі клітинки в одному рядку, а назва — найширша
+  expect(new Set(cells.map((c) => Math.round(c.top))).size).toBe(1);
+  const widest = cells.reduce((a, b) => (b.w > a.w ? b : a));
+  expect(widest.cls).toContain('td--title');
+  expect(errors).toEqual([]);
 });
