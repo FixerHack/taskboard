@@ -390,6 +390,22 @@ test('налаштування: команда, workflow, проєкти, шаб
   await page.getByLabel('Імпорт JSON').setInputFiles(path!);
   await expect(page.getByText(/Імпортовано подій/)).toBeVisible();
 
+  // Інструкція: тімліду — його сторінка; сторінки відкриваються, скриншоти завантажуються
+  const guide = page.locator('.sidebar').getByRole('link', { name: 'Інструкція' });
+  await expect(guide).toHaveAttribute('href', /guide\/lead\.html$/);
+  for (const name of ['lead', 'worker']) {
+    const g = await page.context().newPage();
+    await g.goto(`./guide/${name}.html`);
+    await expect(g.getByRole('heading', { level: 1 })).toBeVisible();
+    const broken = await g.evaluate(async () => {
+      const imgs = [...document.images];
+      await Promise.all(imgs.map((i) => (i.loading = 'eager') && i.decode().catch(() => undefined)));
+      return imgs.filter((i) => !i.naturalWidth).map((i) => i.src);
+    });
+    expect(broken).toEqual([]);
+    await g.close();
+  }
+
   // Синхронізація: за замовчуванням логін і пароль; вкладки Google Таблиці (перевірки без мережі) і GitHub
   await page.goto('./#/settings/sync');
   await expect(page.getByRole('tab', { name: 'Логін і пароль' })).toHaveAttribute('aria-selected', 'true');

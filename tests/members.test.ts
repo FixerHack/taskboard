@@ -8,7 +8,10 @@ describe('member logins', () => {
   it('transliterates Ukrainian names instead of falling back to "user"', () => {
     expect(slugify('Петро')).toBe('petro');
     expect(slugify('Іван Франко')).toBe('ivan-franko');
-    expect(slugify('Юлія')).toBe('iuliia');
+    expect(slugify('Юлія')).toBe('yuliia');
+    expect(slugify('Ярослав Яковенко')).toBe('yaroslav-yakovenko');
+    expect(slugify('Євгенія')).toBe('yevheniia');
+    expect(slugify('Андрій Їжак')).toBe('andrii-yizhak');
     expect(slugify("Мар'яна")).toBe('mariana');
     expect(slugify('Олексій')).toBe('oleksii');
     expect(slugify('  John.Smith ')).toBe('john.smith');

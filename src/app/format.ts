@@ -109,10 +109,19 @@ const TRANSLIT: Record<string, string> = {
   '’': '',
 };
 
+/** На початку слова (офіційна транслітерація): Євген → Yevhen, Юлія → Yuliia, Їжак → Yizhak. */
+const TRANSLIT_FIRST: Record<string, string> = { є: 'ye', ї: 'yi', й: 'y', ю: 'yu', я: 'ya' };
+
 export function slugify(s: string): string {
+  const chars = [...s.toLowerCase().trim()];
   return (
-    [...s.toLowerCase().trim()]
-      .map((ch) => TRANSLIT[ch] ?? ch)
+    chars
+      .map(
+        (ch, i) =>
+          (i === 0 || !/[\p{L}'’ʼ]/u.test(chars[i - 1]!) ? TRANSLIT_FIRST[ch] : undefined) ??
+          TRANSLIT[ch] ??
+          ch,
+      )
       .join('')
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')

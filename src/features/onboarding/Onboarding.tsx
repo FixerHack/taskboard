@@ -156,6 +156,11 @@ function Step1() {
         <div>
           <p class="muted">{t('onb.joinHint')}</p>
           <SyncSetup />
+          <p class="small">
+            <a href={`${import.meta.env.BASE_URL}guide/worker.html`} target="_blank" rel="noopener">
+              {t('onb.guide')}
+            </a>
+          </p>
         </div>
       )}
     </Frame>

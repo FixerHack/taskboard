@@ -264,6 +264,11 @@ function NavLink({
   );
 }
 
+/** Інструкція (статичні сторінки public/guide): тімліду — його, іншим — для працівника. */
+export function guideUrl(lead: boolean): string {
+  return `${import.meta.env.BASE_URL}guide/${lead ? 'lead' : 'worker'}.html`;
+}
+
 function Sidebar({ route }: { route: Route }) {
   const team = useApp((s) => s.data.team)!;
   const me = useApp((s) => s.me)!;
@@ -333,6 +338,10 @@ function Sidebar({ route }: { route: Route }) {
         </>
       ) : null}
       <div class="sidebar__spacer" />
+      <a class="nav__link" href={guideUrl(lead)} target="_blank" rel="noopener">
+        <Icon name="help" />
+        <span>{t('nav.guide')}</span>
+      </a>
       <NavLink to="/settings" icon="settings" label={t('nav.settings')} active={p.startsWith('/settings')} />
     </nav>
   );
